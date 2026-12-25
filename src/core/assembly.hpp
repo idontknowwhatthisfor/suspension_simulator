@@ -72,6 +72,9 @@ struct Assembly {
   std::vector<ForceMount> forces;
   std::vector<BushingMount> bushings;
   std::vector<JointMount> joints;
+  // Rails that steer the chassis on a test rig; owned by the System. Null in
+  // a free vehicle.
+  GuideConstraint* guide = nullptr;
 
   // Moves the steering rack of one suspension.
   void setRack(int suspension, double travel, double rate = 0);
@@ -89,5 +92,9 @@ void addSuspension(Assembly& assembly, const SuspensionSpec& spec, double axleX,
 
 // A suspension on a chassis that is held still.
 Assembly buildFixedChassis(const SuspensionSpec& spec);
+
+// A suspension carrying a weight that can only rise and fall, and roll if
+// there are two wheels. The file's `rig` section gives the weight.
+Assembly buildTestRig(const SuspensionSpec& spec);
 
 }  // namespace susp

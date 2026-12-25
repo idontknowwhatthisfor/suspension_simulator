@@ -117,7 +117,9 @@ struct SuspensionSpec {
   std::vector<JointSpec> joints;
   std::vector<ForceSpec> forces;
   WheelSpec wheel;
-  double rigSprungMass = 350;  // kg per wheel, when run without a vehicle
+  // Used when the suspension is run on its own instead of in a vehicle.
+  double rigSprungMass = 350;  // kg per wheel
+  double rigComHeight = 0.5;   // m
 
   const BodySpec* findBody(const std::string& wanted) const {
     for (const auto& b : bodies) {

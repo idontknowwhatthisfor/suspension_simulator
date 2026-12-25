@@ -34,7 +34,7 @@ joints:
 
 forces:
   - {type: spring_damper, name: spring, from: chassis.spring_top, to: axle.spring_low,
-     stiffness: 34000, free_length: 352}
+     stiffness: 34000, free_length: 351}
   - {type: spring_damper, name: damper, from: chassis.damper_top, to: axle.damper_low,
      bump_damping: 1600, rebound_damping: 2800}
   - {type: bump_stop, from: chassis.spring_top, to: axle.spring_low,

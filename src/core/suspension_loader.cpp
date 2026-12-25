@@ -90,6 +90,7 @@ class Loader {
     if (root.has("rig")) {
       MapReader rig(root.child("rig"), "rig", doc_.name, diag_);
       spec_.rigSprungMass = rig.number("sprung_mass", spec_.rigSprungMass, Range::Positive);
+      spec_.rigComHeight = rig.number("com_height", spec_.rigComHeight / kMm, Range::Positive) * kMm;
       rig.finish();
     }
     root.finish();

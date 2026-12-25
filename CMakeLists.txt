@@ -28,11 +28,16 @@ add_library(susp_core STATIC
   src/core/assembly.cpp
   src/core/constraint.cpp
   src/core/diagnostics.cpp
+  src/core/forces.cpp
+  src/core/ground.cpp
   src/core/kinematics.cpp
   src/core/mobility.cpp
+  src/core/simulation.cpp
+  src/core/step_equations.cpp
   src/core/suspension_loader.cpp
   src/core/sweep.cpp
   src/core/system.cpp
+  src/core/telemetry.cpp
   src/core/templates.cpp
   src/core/terrain_loader.cpp
   src/core/yaml_reader.cpp
@@ -48,6 +53,7 @@ add_library(susp_cli STATIC
   src/cli/args.cpp
   src/cli/check_command.cpp
   src/cli/input.cpp
+  src/cli/run_command.cpp
   src/cli/sweep_command.cpp
   src/cli/table.cpp
   src/cli/template_command.cpp)

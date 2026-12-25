@@ -73,8 +73,8 @@ TEST_CASE("a suspension file is read in SI units") {
   CHECK(s.joints[4].steer);
   CHECK(s.joints[4].from.body == "chassis");
   REQUIRE(s.forces.size() == 3);
-  CHECK(s.forces[0].stiffness == 60000);
-  CHECK(*s.forces[0].freeLength == Approx(0.497));
+  CHECK(s.forces[0].stiffness == 90000);
+  CHECK(*s.forces[0].freeLength == Approx(0.466));
   CHECK(*s.forces[1].minLength == Approx(0.350));
   CHECK(s.wheel.radius == Approx(0.300));
   CHECK(s.wheel.camber == Approx(-0.5 * kDeg));
@@ -89,7 +89,7 @@ TEST_CASE("broken suspension files are explained, with the right line") {
        "there is no point called 'lca_frnt' (did you mean 'lca_front'?)"},
       {"misspelt body", "bodies: [lower_arm, upright], at", "bodies: [lower_arm, uprite], at",
        "uprite], at", "there is no body called 'uprite' (did you mean 'upright'?)"},
-      {"misspelt key", "stiffness: 60000", "stifness: 60000", "stifness",
+      {"misspelt key", "stiffness: 90000", "stifness: 90000", "stifness",
        "unknown key 'stifness' (did you mean 'stiffness'?)"},
       {"misspelt joint type", "type: spherical", "type: spherecal", "spherecal",
        "unknown joint type 'spherecal' (did you mean 'spherical'?)"},
@@ -121,7 +121,7 @@ TEST_CASE("broken suspension files are explained, with the right line") {
        "the wheel must be on a moving part"},
       {"steering from a moving part", "from: chassis.tie_inner", "from: lower_arm.tie_inner",
        "lower_arm.tie_inner", "a steering link must start on the chassis"},
-      {"spring with no length given", ", free_length: 497", "", "stiffness: 60000", ""},
+      {"spring with no length given", ", free_length: 466", "", "stiffness: 90000", ""},
       {"unbalanced bracket", "axis: [lca_front, lca_rear]}", "axis: [lca_front, lca_rear}",
        "lca_front, lca_rear}", "not valid YAML"},
   };
@@ -131,7 +131,7 @@ TEST_CASE("broken suspension files are explained, with the right line") {
   }
 
   SECTION("a spring without a free length or preload") {
-    const auto diag = problemsIn("suspension", edited(base, ", free_length: 497", ""));
+    const auto diag = problemsIn("suspension", edited(base, ", free_length: 466", ""));
     CHECK_THAT(diag.toString(), ContainsSubstring("missing 'free_length' (mm) or 'preload'"));
   }
   SECTION("a stop with neither limit") {
@@ -146,7 +146,7 @@ TEST_CASE("broken suspension files are explained, with the right line") {
     CHECK(diag.errorCount() == 1);
   }
   SECTION("several mistakes are all reported") {
-    std::string text = edited(base, "stiffness: 60000", "stifness: 60000");
+    std::string text = edited(base, "stiffness: 90000", "stifness: 90000");
     text = edited(text, "mass: 12.0", "mass: 0");
     text = edited(text, "to: upright.tie_outer", "to: upright.tie_outr");
     const auto diag = problemsIn("suspension", text);
@@ -200,7 +200,7 @@ TEST_CASE("tire settings start from a preset") {
 
 TEST_CASE("curves are read and interpolated") {
   const std::string base = templateText("suspension", "double_wishbone");
-  const auto s = suspension(edited(base, "stiffness: 60000, ",
+  const auto s = suspension(edited(base, "stiffness: 90000, ",
                                    "spring_curve: [[0, 0], [50, 2000], [100, 6000]], "));
   const Curve& c = s.forces[0].springCurve;
   CHECK(c.value(0.025) == Approx(1000));
@@ -210,7 +210,7 @@ TEST_CASE("curves are read and interpolated") {
   CHECK(c.slope(0.075) == Approx(80000));
 
   const auto diag = problemsIn(
-      "suspension", edited(base, "stiffness: 60000, ", "spring_curve: [[0, 0], [50, 2000], [40, 9]], "));
+      "suspension", edited(base, "stiffness: 90000, ", "spring_curve: [[0, 0], [50, 2000], [40, 9]], "));
   CHECK_THAT(diag.toString(), ContainsSubstring("must increase down the list"));
 }
 

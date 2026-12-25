@@ -89,4 +89,19 @@ class AxisDrive : public Constraint {
   double targetRate = 0;  // m/s
 };
 
+// Holds chosen movements of a body relative to the world, like the rails of a
+// test rig. Free movements are left alone.
+class GuideConstraint : public Constraint {
+ public:
+  GuideConstraint(std::string name, int body) : Constraint(std::move(name), kGround, body) {}
+
+  int rows() const override;
+  void evaluate(const Pose& a, const Pose& b, ConstraintRows& out) const override;
+
+  bool holdPosition[3] = {false, false, false};  // x, y, z
+  bool holdRotation[3] = {false, false, false};  // roll, pitch, yaw
+  Vec3 position = Vec3::Zero();  // where held directions are held; may move
+  Vec3 velocity = Vec3::Zero();
+};
+
 }  // namespace susp

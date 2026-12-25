@@ -254,4 +254,28 @@ Assembly buildFixedChassis(const SuspensionSpec& spec) {
   return assembly;
 }
 
+Assembly buildTestRig(const SuspensionSpec& spec) {
+  Assembly assembly;
+  const int wheels = spec.mirror ? 2 : 1;
+  const double halfTrack = std::abs(spec.points.at(spec.wheel.center).y());
+  Body chassis;
+  chassis.name = kChassis;
+  chassis.mass = wheels * spec.rigSprungMass;
+  chassis.designCom = Vec3(0, 0, spec.rigComHeight);
+  // Only the roll inertia matters; the rails hold every other rotation.
+  const double radius = 0.45 * std::max(halfTrack, 0.3);  // m, typical for a car body
+  chassis.inertia = chassis.mass * radius * radius * Mat3::Identity();
+  assembly.chassis = assembly.system.addBody(chassis);
+
+  auto& guide = assembly.system.addConstraint<GuideConstraint>("rig", assembly.chassis);
+  guide.holdPosition[0] = guide.holdPosition[1] = true;
+  guide.holdRotation[0] = wheels == 1;
+  guide.holdRotation[1] = guide.holdRotation[2] = true;
+  guide.position = chassis.designCom;
+  assembly.guide = &guide;
+
+  addSuspension(assembly, spec, 0, "", {.rigidBushings = false});
+  return assembly;
+}
+
 }  // namespace susp

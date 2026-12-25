@@ -38,7 +38,7 @@ joints:
 
 forces:
   - {type: spring_damper, name: coilover, from: chassis.spring_top, to: upright.spring_low,
-     stiffness: 28000, free_length: 520, bump_damping: 1200, rebound_damping: 2100}
+     stiffness: 28000, free_length: 526, bump_damping: 1200, rebound_damping: 2100}
   - {type: bump_stop, from: chassis.spring_top, to: upright.spring_low,
      min_length: 315, max_length: 460, stiffness: 150000, damping: 800}
   - {type: anti_roll_bar, at: upright.spring_low, stiffness: 5000}

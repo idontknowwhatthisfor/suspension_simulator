@@ -116,4 +116,30 @@ void AxisDrive::evaluate(const Pose& a, const Pose& b, ConstraintRows& out) cons
   out.Ja.row(0) = -pointRow(a, localA, n) + spinRow(a, n.cross(gap));
 }
 
+int GuideConstraint::rows() const {
+  int n = 0;
+  for (int k = 0; k < 3; ++k) n += holdPosition[k] + holdRotation[k];
+  return n;
+}
+
+void GuideConstraint::evaluate(const Pose&, const Pose& b, ConstraintRows& out) const {
+  int row = 0;
+  for (int k = 0; k < 3; ++k) {
+    if (!holdPosition[k]) continue;
+    out.error[row] = b.p[k] - position[k];
+    out.rate[row] = -velocity[k];
+    out.Jb.row(row).setZero();
+    out.Jb(row, k) = 1;
+    ++row;
+  }
+  const double sign = b.q.w() < 0 ? -1.0 : 1.0;
+  const Mat3 toError = sign * (b.q.w() * Mat3::Identity() + skew(b.q.vec()));
+  for (int k = 0; k < 3; ++k) {
+    if (!holdRotation[k]) continue;
+    out.error[row] = 2.0 * sign * b.q.vec()[k];
+    out.Jb.row(row) << 0, 0, 0, toError.row(k);
+    ++row;
+  }
+}
+
 }  // namespace susp

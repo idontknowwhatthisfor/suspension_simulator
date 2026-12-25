@@ -29,7 +29,7 @@ joints:
 forces:
   # The spring and the damper are separate parts here.
   - {type: spring_damper, name: spring, from: chassis.spring_top, to: arm.spring_low,
-     stiffness: 55000, free_length: 399}
+     stiffness: 55000, free_length: 400}
   - {type: spring_damper, name: damper, from: chassis.damper_top, to: arm.damper_low,
      bump_damping: 1000, rebound_damping: 1700}
   - {type: bump_stop, from: chassis.spring_top, to: arm.spring_low,

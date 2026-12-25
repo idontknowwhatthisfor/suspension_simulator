@@ -26,6 +26,11 @@ Usage:
       --csv FILE       also save the results
       --view           show it moving in 3D, with charts
       --screenshot PNG save a picture of the 3D view instead; --at MM picks the position
+  susp_sim run <suspension> [options]    simulate it carrying a weight on a test rig
+      --drop MM        let go from this height above its resting position
+      --time S         length of the run (default 5)
+      --csv FILE       save the results; --rate N sets the rows per second (default 100)
+      --step MS        time step (default 1)
 
 Files can also be named by a built-in template, e.g. 'susp_sim check macpherson'.
 )";
@@ -40,8 +45,9 @@ int dispatch(const std::vector<std::string>& words) {
   if (command == "template") return susp::runTemplateCommand(rest);
   if (command == "check") return susp::runCheckCommand(rest);
   if (command == "sweep") return susp::runSweepCommand(rest);
+  if (command == "run") return susp::runRunCommand(rest);
   throw susp::UsageError("unknown command '" + command + "'" +
-                         susp::didYouMean(command, {"template", "check", "sweep", "help"}));
+                         susp::didYouMean(command, {"template", "check", "sweep", "run", "help"}));
 }
 
 }  // namespace

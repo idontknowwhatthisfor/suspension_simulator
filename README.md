@@ -31,6 +31,13 @@ rack instead, and `--view` to watch it move in 3D:
 ./build/susp_sim sweep my_car.yaml --view
 ```
 
+`run` simulates the suspension carrying a weight on a test rig. It finds the
+resting position first, and `--drop` lets go from above it:
+
+```bash
+./build/susp_sim run my_car.yaml --drop 50 --csv drop.csv
+```
+
 ## Test
 
 ```bash

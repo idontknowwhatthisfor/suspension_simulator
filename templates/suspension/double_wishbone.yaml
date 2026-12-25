@@ -47,7 +47,7 @@ joints:
 
 forces:
   - {type: spring_damper, name: coilover, from: chassis.spring_top, to: lower_arm.spring_low,
-     stiffness: 60000, free_length: 497, bump_damping: 2500, rebound_damping: 4000}
+     stiffness: 90000, free_length: 466, bump_damping: 4000, rebound_damping: 7000}
   # Stops that end the travel: they press when the coilover gets this short or long.
   - {type: bump_stop, from: chassis.spring_top, to: lower_arm.spring_low,
      min_length: 350, max_length: 432, stiffness: 400000, damping: 2000}

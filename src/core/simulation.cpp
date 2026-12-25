@@ -1,0 +1,267 @@
+#include "core/simulation.hpp"
+
+#include <Eigen/LU>
+#include <cstdio>
+#include <stdexcept>
+
+namespace susp {
+
+namespace {
+
+constexpr double kJointTolerance = 1e-10;  // m or rad (and per second for speeds)
+constexpr int kMaxCorrections = 12;
+constexpr double kBrokenJoint = 1e-3;      // m or rad; give up beyond this
+
+// Jacobian rows padded with zeros for the wheel spins.
+void padJacobian(MatX& jacobian, int columns) {
+  const int have = static_cast<int>(jacobian.cols());
+  if (have == columns) return;
+  jacobian.conservativeResize(Eigen::NoChange, columns);
+  jacobian.rightCols(columns - have).setZero();
+}
+
+// Adds a trace of give to every joint equation, so that repeated equations
+// share their load instead of making the system unsolvable. Returns the give:
+// metres (or radians) per second per unit of impulse.
+VecX soften(MatX& coupling) {
+  const VecX give = 1e-9 * coupling.diagonal();
+  coupling.diagonal() += give;
+  return give;
+}
+
+}  // namespace
+
+Simulation::Simulation(Assembly assembly, std::shared_ptr<const Ground> ground, double timeStep)
+    : assembly_(std::move(assembly)), ground_(std::move(ground)), h_(timeStep) {
+  constraints_ = assembly_.system.constraints();
+  bodyVelocities_ = assembly_.system.velocityCount();
+  for (const auto& w : assembly_.wheels) spinInertias_.push_back(w.spec.spinInertia);
+  const size_t wheels = assembly_.wheels.size();
+  state_.poses = assembly_.system.designPoses();
+  state_.velocity = VecX::Zero(bodyVelocities_ + static_cast<int>(wheels));
+  state_.wheelAngle.assign(wheels, 0.0);
+  wheels_.resize(wheels);
+  impulse_ = jointForces_ = VecX::Zero(countRows(constraints_));
+  refresh();
+}
+
+Vec3 Simulation::linearVelocity(int body) const {
+  const int at = assembly_.system.offset(body);
+  return at < 0 ? Vec3(Vec3::Zero()) : Vec3(state_.velocity.segment<3>(at));
+}
+Vec3 Simulation::angularVelocity(int body) const {
+  const int at = assembly_.system.offset(body);
+  if (at < 0) return Vec3::Zero();
+  return state_.poses[static_cast<size_t>(body)].R * state_.velocity.segment<3>(at + 3);
+}
+double Simulation::wheelSpin(int wheel) const { return state_.velocity[bodyVelocities_ + wheel]; }
+Vec3 Simulation::acceleration(int body) const {
+  const int at = assembly_.system.offset(body);
+  if (at < 0 || velocityBefore_.size() != state_.velocity.size()) return Vec3::Zero();
+  return (state_.velocity - velocityBefore_).segment<3>(at) / h_;
+}
+
+void Simulation::applyWheels() {
+  for (size_t i = 0; i < assembly_.wheels.size(); ++i) {
+    const WheelMount& w = assembly_.wheels[i];
+    const Pose& pose = state_.poses[static_cast<size_t>(w.center.body)];
+    const Vec3 center = pose.toWorld(w.center.local);
+    const Vec3 axle = pose.R * w.axis;
+    const int index = static_cast<int>(i);
+    WheelOutput& out = wheels_[i];
+    out.contact = ground_->contact(center, axle, w.spec.radius, w.spec.width);
+    out.load = 0;
+    out.force.setZero();
+    equations_.addGyroscope(w.center.body, w.spec.spinInertia * equations_.spin(index) * axle);
+    if (out.contact.depth <= 0) continue;
+
+    const Vec3& n = out.contact.normal;
+    const double approach = -n.dot(equations_.pointVelocity(w.center.body, center));
+    const TireSpec& tire = w.spec.tire;
+    out.load = std::max(0.0, tire.stiffness * out.contact.depth + tire.damping * approach);
+    if (out.load == 0) continue;
+    out.force = out.load * n;
+    const Mat3 along = n * n.transpose();
+    equations_.addWheelForce(w.center.body, index, center, axle, out.contact.point, out.force,
+                             -tire.stiffness * along, -tire.damping * along, 0.5);
+  }
+}
+
+void Simulation::assemble(StepEquations::Purpose purpose, double h) {
+  equations_.begin(assembly_.system, spinInertias_, state_.poses, state_.velocity, gravity, h, purpose);
+  applyForceElements(assembly_, state_.poses, equations_, forces_);
+  applyWheels();
+}
+
+void Simulation::refresh() {
+  assemble(StepEquations::Purpose::Motion, h_);
+  stackConstraints(assembly_.system, constraints_, state_.poses, now_);
+  padJacobian(now_.jacobian, static_cast<int>(state_.velocity.size()));
+  jointError_ = now_.error.size() ? now_.error.lpNorm<Eigen::Infinity>() : 0;
+}
+
+void Simulation::advance(const std::vector<Pose>& from, const VecX& velocity, double h,
+                         std::vector<Pose>& to) const {
+  to = from;
+  for (size_t b = 0; b < to.size(); ++b) {
+    const int at = assembly_.system.offset(static_cast<int>(b));
+    if (at >= 0) to[b].advance(h * velocity.segment<3>(at), h * velocity.segment<3>(at + 3));
+  }
+}
+
+void Simulation::moveGuide(double h) {
+  if (assembly_.guide) assembly_.guide->position += h * assembly_.guide->velocity;
+}
+
+std::string Simulation::worstJoint() const {
+  int row = 0;
+  double worst = -1;
+  std::string name = "?";
+  for (const auto* c : constraints_) {
+    const double e = next_.error.segment(row, c->rows()).lpNorm<Eigen::Infinity>();
+    if (e > worst) worst = e, name = c->name;
+    row += c->rows();
+  }
+  return name;
+}
+
+void Simulation::step() {
+  velocityBefore_ = state_.velocity;
+  assemble(StepEquations::Purpose::Motion, h_);
+  const Eigen::PartialPivLU<MatX> mass(equations_.matrix());
+  const VecX pushed = mass.solve(equations_.rhs());  // velocity change without joints
+  const int rows = static_cast<int>(now_.error.size());
+  moveGuide(h_);
+
+  if (rows == 0) {
+    advance(state_.poses, state_.velocity + 0.5 * pushed, h_, trial_);
+    state_.velocity += pushed;
+    state_.poses.swap(trial_);
+  } else {
+    // Velocity change per unit of impulse in each joint equation.
+    const MatX response = mass.solve(now_.jacobian.transpose());
+    MatX coupling = now_.jacobian * response;
+    soften(coupling);
+    const Eigen::PartialPivLU<MatX> joints(coupling);
+
+    // First half: impulses that make the joints fit at the end of the step.
+    // Starting from the last step's answer leaves little to correct.
+    VecX half;
+    for (int i = 0;; ++i) {
+      half = 0.5 * (pushed - response * impulse_);
+      advance(state_.poses, state_.velocity + half, h_, trial_);
+      stackConstraints(assembly_.system, constraints_, trial_, next_);
+      jointError_ = next_.error.lpNorm<Eigen::Infinity>();
+      if (jointError_ < kJointTolerance || i == kMaxCorrections || !std::isfinite(jointError_)) break;
+      impulse_ += (2.0 / h_) * joints.solve(next_.error);
+    }
+    if (!(jointError_ < kBrokenJoint)) {
+      char text[160];
+      std::snprintf(text, sizeof text,
+                    "the simulation broke down at t = %.3f s: joint '%s' could not be kept closed",
+                    state_.time, worstJoint().c_str());
+      throw std::runtime_error(text);
+    }
+    padJacobian(next_.jacobian, static_cast<int>(state_.velocity.size()));
+
+    // Second half: remove the velocity that would open the joints again.
+    VecX velocity = state_.velocity + pushed - 0.5 * (response * impulse_);
+    VecX second = VecX::Zero(rows);
+    for (int i = 0; i < kMaxCorrections; ++i) {
+      const VecX drift = next_.jacobian * velocity + next_.rate;
+      if (drift.lpNorm<Eigen::Infinity>() < kJointTolerance) break;
+      const VecX correction = joints.solve(drift);
+      velocity -= mass.solve(next_.jacobian.transpose() * correction);
+      second += correction;
+    }
+    jointForces_ = (0.5 * impulse_ + second) / h_;
+    state_.velocity = velocity;
+    state_.poses.swap(trial_);
+    std::swap(now_, next_);
+  }
+
+  if (!state_.velocity.allFinite() || state_.velocity.head(bodyVelocities_).lpNorm<Eigen::Infinity>() > 1e4) {
+    char text[96];
+    std::snprintf(text, sizeof text, "the simulation broke down at t = %.3f s: speeds are out of range",
+                  state_.time);
+    throw std::runtime_error(text);
+  }
+  for (size_t i = 0; i < assembly_.wheels.size(); ++i) {
+    const WheelMount& w = assembly_.wheels[i];
+    const Vec3 axle = state_.poses[static_cast<size_t>(w.center.body)].R * w.axis;
+    const double carried = axle.dot(angularVelocity(w.center.body));
+    state_.wheelAngle[i] =
+        std::remainder(state_.wheelAngle[i] + h_ * (wheelSpin(static_cast<int>(i)) - carried), 2 * kPi);
+  }
+  state_.time += h_;
+}
+
+SettleResult Simulation::settle() {
+  SettleResult result;
+  double weight = 0;
+  for (const auto& b : assembly_.system.bodies()) {
+    if (!b.fixed) weight += b.mass * gravity.norm();
+  }
+  const double enough = 1e-9 * std::max(weight, 1.0);
+
+  // Each iteration is one implicit time step that starts from rest. A small
+  // step acts like a heavily damped fall, which is safe from anywhere; a large
+  // one approaches Newton's method, which finishes quickly. So the step grows
+  // while the imbalance shrinks, and is cut when it jumps, which happens when
+  // a tire or a stop makes contact.
+  constexpr double kMaxMove = 0.03, kMinStep = 0.002;  // m or rad; s
+  state_.velocity.setZero();
+  double h = 0.02, before = std::numeric_limits<double>::infinity();
+  jointForces_.setZero();
+  const auto stack = [&] {
+    stackConstraints(assembly_.system, constraints_, state_.poses, now_);
+    padJacobian(now_.jacobian, static_cast<int>(state_.velocity.size()));
+  };
+  stack();
+  for (; result.iterations < 500; ++result.iterations) {
+    assemble(StepEquations::Purpose::Balance, h);
+    const Eigen::PartialPivLU<MatX> mass(equations_.matrix());
+    VecX move = mass.solve(equations_.rhs());
+    VecX left = equations_.rhs();
+    double error = 0;
+    if (now_.error.size()) {
+      const MatX response = mass.solve(now_.jacobian.transpose());
+      MatX coupling = now_.jacobian * response;
+      const VecX give = soften(coupling);
+      // Counting the give from the previous answer makes it vanish as the
+      // solution settles; otherwise the large steps used here would show it.
+      const VecX impulse = coupling.partialPivLu().solve(now_.jacobian * move + now_.error / h +
+                                                         give.cwiseProduct(h * jointForces_));
+      move -= response * impulse;
+      left -= now_.jacobian.transpose() * impulse;
+      jointForces_ = impulse / h;
+      error = now_.error.lpNorm<Eigen::Infinity>();
+    }
+    result.imbalance = left.head(bodyVelocities_).lpNorm<Eigen::Infinity>() / h;
+    if (result.imbalance < enough && error < kJointTolerance) {
+      result.converged = true;
+      break;
+    }
+    // Large moves must be made in short steps. A long step ignores inertia, so
+    // it would happily head for an unstable balance, such as on two wheels.
+    const double size = h * move.lpNorm<Eigen::Infinity>();
+    if (size > kMaxMove) {
+      if (h > kMinStep) {
+        h = std::max(0.9 * h * std::sqrt(kMaxMove / size), kMinStep);
+        continue;
+      }
+      move *= kMaxMove / size;  // closing a badly assembled joint
+    }
+    advance(state_.poses, move, h, trial_);
+    state_.poses.swap(trial_);
+    stack();
+    h = std::clamp(h * (result.imbalance > 2 * before ? 0.4 : 1.5), kMinStep, 2.0);
+    before = result.imbalance;
+  }
+  impulse_ = jointForces_ * h_;
+  velocityBefore_ = state_.velocity;
+  refresh();
+  return result;
+}
+
+}  // namespace susp

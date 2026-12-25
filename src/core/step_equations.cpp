@@ -1,0 +1,187 @@
+#include "core/step_equations.hpp"
+
+namespace susp {
+
+void StepEquations::begin(const System& system, const std::vector<double>& spinInertias,
+                          const std::vector<Pose>& poses, const VecX& velocity, const Vec3& gravity,
+                          double h, Purpose purpose) {
+  system_ = &system;
+  poses_ = &poses;
+  velocity_ = &velocity;
+  h_ = h;
+  purpose_ = purpose;
+  bodyVelocities_ = system.velocityCount();
+  const int n = bodyVelocities_ + static_cast<int>(spinInertias.size());
+  matrix_.setZero(n, n);
+  rhs_.setZero(n);
+  for (size_t i = 0; i < system.bodies().size(); ++i) {
+    const int at = system.offset(static_cast<int>(i));
+    if (at < 0) continue;
+    const Body& body = system.bodies()[i];
+    matrix_.block<3, 3>(at, at).diagonal().setConstant(body.mass);
+    matrix_.block<3, 3>(at + 3, at + 3) = body.inertia;
+    rhs_.segment<3>(at) = h * body.mass * gravity;
+    if (purpose == Purpose::Motion) {
+      const Vec3 w = velocity.segment<3>(at + 3);
+      const Vec3 momentum = body.inertia * w;
+      const Mat3 change = skew(momentum) - skew(w) * body.inertia;
+      rhs_.segment<3>(at + 3) = -h * w.cross(momentum);
+      matrix_.block<3, 3>(at + 3, at + 3) -= velocityWeight(0.5) * change;
+    }
+  }
+  for (size_t i = 0; i < spinInertias.size(); ++i) {
+    const int at = bodyVelocities_ + static_cast<int>(i);
+    matrix_(at, at) = spinInertias[i];
+  }
+}
+
+StepEquations::Row3 StepEquations::pointMap(int body, const Vec3& p) const {
+  const Pose& pose = (*poses_)[static_cast<size_t>(body)];
+  Row3 map;
+  map.leftCols<3>().setIdentity();
+  map.rightCols<3>() = -skew(p - pose.p) * pose.R;
+  return map;
+}
+
+Vec3 StepEquations::angularVelocity(int body) const {
+  const int at = system_->offset(body);
+  if (at < 0) return Vec3::Zero();
+  return (*poses_)[static_cast<size_t>(body)].R * velocity_->segment<3>(at + 3);
+}
+
+Vec3 StepEquations::pointVelocity(int body, const Vec3& p) const {
+  const int at = system_->offset(body);
+  if (at < 0) return Vec3::Zero();
+  return velocity_->segment<3>(at) +
+         angularVelocity(body).cross(p - (*poses_)[static_cast<size_t>(body)].p);
+}
+
+void StepEquations::addRotationStiffness(int body, const Mat3& dQdAngle) {
+  const int at = system_->offset(body) + 3;
+  matrix_.block<3, 3>(at, at) -= positionWeight(0.5) * dQdAngle;
+  if (const double w = carryWeight(0.5); w > 0) {
+    rhs_.segment<3>(at) += w * (dQdAngle * velocity_->segment<3>(at));
+  }
+}
+
+void StepEquations::addForce(int a, const Vec3& pa, int b, const Vec3& pb, const Vec3& force,
+                             const Mat3& dFdx, const Mat3& dFdv, double theta) {
+  const int oa = system_->offset(a), ob = system_->offset(b);
+  const Vec3 impulse = forceWeight() * force +
+                       carryWeight(theta) * (dFdx * (pointVelocity(b, pb) - pointVelocity(a, pa)));
+  const Mat3 coupling = velocityWeight(theta) * dFdv + positionWeight(theta) * dFdx;
+  Row3 ma, mb;
+  if (oa >= 0) ma = -pointMap(a, pa);
+  if (ob >= 0) mb = pointMap(b, pb);
+  if (oa >= 0) {
+    rhs_.segment<6>(oa) += ma.transpose() * impulse;
+    matrix_.block<6, 6>(oa, oa) -= ma.transpose() * coupling * ma;
+  }
+  if (ob >= 0) {
+    rhs_.segment<6>(ob) += mb.transpose() * impulse;
+    matrix_.block<6, 6>(ob, ob) -= mb.transpose() * coupling * mb;
+  }
+  if (oa >= 0 && ob >= 0) {
+    matrix_.block<6, 6>(oa, ob) -= ma.transpose() * coupling * mb;
+    matrix_.block<6, 6>(ob, oa) -= mb.transpose() * coupling * ma;
+  }
+  const auto leverage = [&](int body, const Vec3& p, const Vec3& f) {
+    const Pose& pose = (*poses_)[static_cast<size_t>(body)];
+    addRotationStiffness(body, skew(pose.R.transpose() * (p - pose.p)) * skew(pose.R.transpose() * f));
+  };
+  if (oa >= 0) leverage(a, pa, -force);
+  if (ob >= 0) leverage(b, pb, force);
+}
+
+void StepEquations::addTorque(int a, int b, const Vec3& torque, const Mat3& dTdAngle,
+                              const Mat3& dTdOmega, double theta) {
+  const int oa = system_->offset(a), ob = system_->offset(b);
+  const Vec3 impulse =
+      forceWeight() * torque + carryWeight(theta) * (dTdAngle * (angularVelocity(b) - angularVelocity(a)));
+  const Mat3 coupling = velocityWeight(theta) * dTdOmega + positionWeight(theta) * dTdAngle;
+  const Mat3 ra = oa >= 0 ? (*poses_)[static_cast<size_t>(a)].R : Mat3(Mat3::Zero());
+  const Mat3 rb = ob >= 0 ? (*poses_)[static_cast<size_t>(b)].R : Mat3(Mat3::Zero());
+  if (oa >= 0) {
+    rhs_.segment<3>(oa + 3) -= ra.transpose() * impulse;
+    matrix_.block<3, 3>(oa + 3, oa + 3) -= ra.transpose() * coupling * ra;
+    addRotationStiffness(a, skew(ra.transpose() * -torque));
+  }
+  if (ob >= 0) {
+    rhs_.segment<3>(ob + 3) += rb.transpose() * impulse;
+    matrix_.block<3, 3>(ob + 3, ob + 3) -= rb.transpose() * coupling * rb;
+    addRotationStiffness(b, skew(rb.transpose() * torque));
+  }
+  if (oa >= 0 && ob >= 0) {
+    matrix_.block<3, 3>(oa + 3, ob + 3) += ra.transpose() * coupling * rb;
+    matrix_.block<3, 3>(ob + 3, oa + 3) += rb.transpose() * coupling * ra;
+  }
+}
+
+void StepEquations::addAlong(const std::vector<Part>& parts, double force, double dFdx, double dFdv,
+                             double theta) {
+  double speed = 0;
+  for (const auto& p : parts) speed += p.direction.dot(pointVelocity(p.body, p.point));
+  const double impulse = forceWeight() * force + carryWeight(theta) * dFdx * speed;
+  const double coupling = velocityWeight(theta) * dFdv + positionWeight(theta) * dFdx;
+  for (const auto& p : parts) {
+    const int op = system_->offset(p.body);
+    if (op < 0) continue;
+    const Eigen::Matrix<double, 6, 1> row = pointMap(p.body, p.point).transpose() * p.direction;
+    rhs_.segment<6>(op) += impulse * row;
+    for (const auto& q : parts) {
+      const int oq = system_->offset(q.body);
+      if (oq < 0) continue;
+      const Eigen::Matrix<double, 6, 1> other = pointMap(q.body, q.point).transpose() * q.direction;
+      matrix_.block<6, 6>(op, oq) -= coupling * row * other.transpose();
+    }
+  }
+}
+
+void StepEquations::addWheelForce(int body, int wheel, const Vec3& center, const Vec3& axle,
+                                  const Vec3& p, const Vec3& force, const Mat3& dFdx, const Mat3& dFdv,
+                                  double theta) {
+  const int at = system_->offset(body), spinAt = bodyVelocities_ + wheel;
+  if (at < 0) return;
+  const Pose& pose = (*poses_)[static_cast<size_t>(body)];
+  const Vec3 arm = p - center;
+  Row3 map;
+  map.leftCols<3>().setIdentity();
+  map.rightCols<3>() =
+      -(skew(center - pose.p) + skew(arm) * (Mat3::Identity() - axle * axle.transpose())) * pose.R;
+  const Vec3 spinMap = axle.cross(arm);
+  const Vec3 velocity = map * velocity_->segment<6>(at) + spinMap * spin(wheel);
+  const Vec3 impulse = forceWeight() * force + carryWeight(theta) * (dFdx * velocity);
+  const Mat3 coupling = velocityWeight(theta) * dFdv + positionWeight(theta) * dFdx;
+  rhs_.segment<6>(at) += map.transpose() * impulse;
+  rhs_[spinAt] += spinMap.dot(impulse);
+  matrix_.block<6, 6>(at, at) -= map.transpose() * coupling * map;
+  matrix_.block<6, 1>(at, spinAt) -= map.transpose() * coupling * spinMap;
+  matrix_.block<1, 6>(spinAt, at) -= spinMap.transpose() * coupling * map;
+  matrix_(spinAt, spinAt) -= spinMap.dot(coupling * spinMap);
+}
+
+void StepEquations::addSpinTorque(int wheel, int reaction, const Vec3& axle, double torque,
+                                  double dTdOmega, double theta) {
+  const int spinAt = bodyVelocities_ + wheel;
+  const double coupling = velocityWeight(theta) * dTdOmega;
+  rhs_[spinAt] += forceWeight() * torque;
+  matrix_(spinAt, spinAt) -= coupling;
+  const int at = system_->offset(reaction);
+  if (at < 0) return;
+  const Vec3 local = (*poses_)[static_cast<size_t>(reaction)].R.transpose() * axle;
+  rhs_.segment<3>(at + 3) -= forceWeight() * torque * local;
+  matrix_.block<3, 3>(at + 3, at + 3) -= coupling * local * local.transpose();
+  matrix_.block<3, 1>(at + 3, spinAt) += coupling * local;
+  matrix_.block<1, 3>(spinAt, at + 3) += coupling * local.transpose();
+}
+
+void StepEquations::addGyroscope(int body, const Vec3& angularMomentum) {
+  const int at = system_->offset(body);
+  if (at < 0 || purpose_ != Purpose::Motion) return;
+  const Vec3 local = (*poses_)[static_cast<size_t>(body)].R.transpose() * angularMomentum;
+  const Vec3 w = velocity_->segment<3>(at + 3);
+  rhs_.segment<3>(at + 3) += h_ * local.cross(w);
+  matrix_.block<3, 3>(at + 3, at + 3) -= velocityWeight(0.5) * skew(local);
+}
+
+}  // namespace susp

@@ -2,6 +2,7 @@ include(Catch)
 
 add_executable(susp_tests
   test_cli.cpp
+  test_dynamics.cpp
   test_loader.cpp
   test_mobility.cpp
   test_sweep.cpp)

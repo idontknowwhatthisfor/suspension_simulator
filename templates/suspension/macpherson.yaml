@@ -34,7 +34,7 @@ joints:
 
 forces:
   - {type: spring_damper, name: strut, from: chassis.strut_top, to: upright.strut_low,
-     stiffness: 26000, free_length: 612, bump_damping: 1100, rebound_damping: 2000}
+     stiffness: 26000, free_length: 615, bump_damping: 1100, rebound_damping: 2000}
   - {type: bump_stop, from: chassis.strut_top, to: upright.strut_low,
      min_length: 405, max_length: 555, stiffness: 150000, damping: 800}
   - {type: anti_roll_bar, at: upright.arb_link, stiffness: 9000}
