@@ -61,8 +61,9 @@ The test suite compares the program with theory or with independent solutions:
 
 These show that the equations are solved correctly. How close they come to reality was
 tested on [a real truck](../validation/fed_alpha/README.md) with public design data and
-road tests. Its pitch, roll, rocking and turning circle came out within about 15%, and
-the jolts over obstacles within 20% on average, though up to 62% off in the worst case.
+road tests. Its pitch, lean, rocking and turning circle came out within 17%. Jolts over
+obstacles were 11% off on average against one published source and 20% against another,
+which disagrees with the first.
 
 For any other vehicle, expect that much only with numbers as good as that truck's. The
 tires matter most.

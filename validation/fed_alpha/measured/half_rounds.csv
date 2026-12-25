@@ -1,16 +1,16 @@
 # Peak vertical acceleration at the base of the driver's seat, filtered at 30 Hz: tables 2 and 3 of
 # L. S. Kjellberg, KTH Royal Institute of Technology, 2024 (see README.md). The last column is what
-# the same thesis got from Project Chrono with non-linear dampers.
-height_mm,speed_kmh,measured_g,chrono_g
-100,8,0.671,1.063
-100,16,0.797,1.398
-100,24,0.931,1.309
-100,32,0.982,1.075
-100,40,0.902,0.879
-100,48,1.050,0.809
-200,8,0.785,1.704
-200,16,0.969,1.783
-200,24,1.058,1.898
-200,32,1.695,1.893
-200,40,2.237,1.434
-200,48,2.569,1.409
+# the same thesis got from Project Chrono with non-linear dampers. It calls the obstacles 100 and 200 mm.
+height_in,speed_kmh,measured_g,chrono_g
+4,8,0.671,1.063
+4,16,0.797,1.398
+4,24,0.931,1.309
+4,32,0.982,1.075
+4,40,0.902,0.879
+4,48,1.050,0.809
+8,8,0.785,1.704
+8,16,0.969,1.783
+8,24,1.058,1.898
+8,32,1.695,1.893
+8,40,2.237,1.434
+8,48,2.569,1.409

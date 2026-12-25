@@ -1,0 +1,11 @@
+# A steel half-round 12 inches (305 mm) high across a paved road, as driven over at
+# the Keweenaw Research Center in 2018.
+
+version: 1
+kind: terrain
+name: half_round_12in
+size: {length: 40, width: 8}
+start_x: 8
+default_surface: {friction: 1.0}   # the tire's grip was measured on a road-like belt
+layers:
+  - {type: half_round, x: 10, radius: 0.3048}

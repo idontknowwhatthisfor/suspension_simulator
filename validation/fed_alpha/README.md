@@ -13,13 +13,25 @@ Here it is rebuilt from the published numbers and put through the same tests.
 |---|---|---|---|
 | Hard stop from 33 km/h | How it rocks after stopping: three swings | 0.33, −0.15, 0.06 g | 0.33, −0.14, 0.06 g |
 | Full throttle, then brakes | Pitch, nose up and nose down | 1.6°, 1.6° | 1.7°, 1.7° |
-| NATO lane change at 50 km/h | Fastest roll to the right and left | 3.7, 3.4 °/s | 3.1, 3.2 °/s |
+| NATO lane change at 50 km/h | How far the body leans, right and left | 2.2°, 2.0° | 1.8°, 1.7° |
 | Steering at full lock | Turning circle between walls | 15.5 m | 15.4 m |
-| 100 mm half-round, 8 to 48 km/h | Peak acceleration at the driver's seat | 0.67 to 1.05 g | 0.60 to 0.82 g |
-| 200 mm half-round, 8 to 48 km/h | The same | 0.79 to 2.57 g | 0.75 to 2.15 g |
+| 30 m circle | Extra steering needed at 0.5 g | 0.5° | 0.4° |
+| 30 m circle, slowly | Angle of the steering arm | 6.3° | 5.1° |
+| 4 inch half-round, 8 to 48 km/h | Peak jolt at the driver's seat | 0.67 to 1.05 g | 0.61 to 0.84 g |
+| 8 inch half-round at 35 km/h | The same | 2.5 g | 2.1 g |
+| 10 inch half-round at 29 km/h | The same | 2.5 g | 2.5 g |
+| 12 inch half-round at 24 km/h | The same | 2.5 g | 2.9 g |
 
-Over the twelve obstacle runs, the average error is 20%. Results published for the
-same truck in Project Chrono, a well-known research simulator, are 49% off.
+NATO asked the makers of professional simulators to predict this truck too. The speed
+at which the driver's seat jolts to 2.5 g was one of the tests:
+
+| Obstacle | Real truck | susp_sim | Five other simulators |
+|---|---|---|---|
+| 8 inch | 35 km/h | over 60 km/h | 27 to 50 km/h |
+| 10 inch | 29 km/h | 29 km/h | 17 to 35 km/h |
+| 12 inch | 24 km/h | 21 km/h | 10 to 25 km/h |
+
+Not all five gave a figure for every obstacle.
 
 ## Try it
 
@@ -27,7 +39,7 @@ From the top folder of the project:
 
 ```bash
 python3 validation/fed_alpha/compare.py
-./build/susp_sim run validation/fed_alpha/fed_alpha_40psi.yaml validation/fed_alpha/half_round_200mm.yaml --speed 6.7 --view
+./build/susp_sim run validation/fed_alpha/fed_alpha_40psi.yaml validation/fed_alpha/half_round_8in.yaml --speed 6.7 --view
 ./build/susp_sim run validation/fed_alpha/fed_alpha.yaml --maneuver validation/fed_alpha/lane_change.yaml --view
 ```
 
@@ -42,44 +54,63 @@ picture above. The others show an obstacle and the lane change in 3D.
   the anti-lock brakes reached. The steering in the lane change was not published, so
   it was found by trial until the truck turned at the recorded rate.
 
-Everything in the table is the simulator's answer. The design numbers were not tuned
-to improve it. One assumption about the tires was settled after seeing the results, and
-is explained below.
+Everything in the tables is the simulator's answer. The design numbers were not tuned to
+improve it. The model was finished before the steering angles and the 2.5 g speeds were
+known, and has not been changed since.
 
 ## Where it is wrong
 
-- **200 mm half-round at 16 to 24 km/h: 35 to 62% too harsh.** The cause is not known.
-  Rubber bushings in the arms or dampers that go easier at high speed change it by
-  less than 5%. Hits like these squeeze the tires with twice the load they were
-  measured at, and move the dampers over four times as fast.
-- **100 mm half-round: 9 to 22% too soft.** Tire pressure matters here. The tests were
-  reported at 40 psi. At 60 psi the simulated truck would be 11% too harsh.
-- **Pitch during the long acceleration: the real nose stays up to 0.4° higher.** Its
-  sensor would also have shown the slope of the test road, which was not published.
+- **Jolts over obstacles do not grow with speed as they should.** They are too soft over
+  4 inches (15% on average). Over 8 inches they level off, so the 2.5 g the real truck
+  felt at 35 km/h is never reached. Over 12 inches they are 14% too harsh. Hits like
+  these squeeze the tires with twice the load they were measured at, and move the
+  dampers over four times as fast, so the design data itself is a guess there.
+- **The steering arm turns 19% less than the real one** for the same circle. The cause
+  is not known. It is there even at a crawl, so it is not the tires, and yet the turning
+  circle at full lock is right. The other tests do not depend on it.
+- **The body leans 15 to 17% too little** in the lane change.
+- **Pitch during the long acceleration: the real nose stays up to 0.4° higher.** The
+  truck was driven both up and down a slightly sloping road, and its sensor would have
+  shown that slope as well.
+
+## The two sources disagree
+
+A thesis lists the peak jolts at six speeds for the 4 and 8 inch obstacles. For 8 inches
+it puts 2.5 g at about 47 km/h. NATO's own report puts it at 35 km/h. Both describe the
+same tests, so at least one of them is wrong. The test stopped at the first run over
+2.5 g and the thesis's list ends just above that, which hints that its speeds are too
+high.
+
+Against the thesis, this simulator is 15% off over 4 inches and 24% over 8. The thesis's
+own results with Project Chrono, a well-known research simulator, are 35% and 62% off.
+With the speeds in doubt, the figures for 8 inches say little.
 
 ## Choices behind the numbers
 
 Published data leaves some things open. This is what each choice does to the average
-error on the obstacles:
+error over obstacles, against each source:
 
-| Choice | Error |
-|---|---|
-| As it is here | 20% |
-| The rim meets the road when a tire is squashed 105 mm, not 150 mm | 29% |
-| Slow and quick damping add up in rebound, instead of one turning into the other | 22% |
-| Dampers go easier beyond 0.33 m/s, where their measurements end | 22% |
-| Rubber bushings in the arms | 22% |
-| Tires at 60 psi, not 40 psi | 23% |
+| Choice | Thesis, 4 and 8 inch | NATO, 8 to 12 inch |
+|---|---|---|
+| As it is here | 20% | 11% |
+| The rim meets the road when a tire is squashed 105 mm, not 150 mm | 30% | 27% |
+| Slow and quick damping add up in rebound, instead of one turning into the other | 21% | 11% |
+| Dampers go easier beyond 0.33 m/s, where their measurements end | 21% | 18% |
+| Rubber bushings in the arms | 21% | 12% |
+| Tires at 60 psi, not 40 psi | 24% | 12% |
 
-- **The rim** matters most, and was settled after seeing the results. The tire file says
-  105 mm, but that looks like a rule of thumb: it is the same at both pressures and half
-  the height of the sidewall. A sidewall of 213 mm folds flat at about 150 mm.
+- **The rim** matters most. The tire file says 105 mm, but that looks like a rule of
+  thumb: it is the same at both pressures and half the height of the sidewall. A
+  sidewall of 213 mm folds flat at about 150 mm. This was settled after comparing with
+  the thesis. NATO's figures came later and support it.
 - **The dampers** are frequency-selective, with one curve for slow movements and one for
   quick ones. Project Chrono's code adds the two in rebound. In compression they are
   nearly equal, though, so they must be two measurements of the same damper.
 - **The anti-roll bar** is the least certain design number: Project Chrono also holds an
   unused value 6.7 times stiffer. The lane change supports the one used here. With the
-  other, the body would roll about half as fast as it really did.
+  other, the body would lean less than half as far as it really did.
+- **The tire pressure** over obstacles is 40 psi according to the thesis. NATO's report
+  does not give it.
 - **Estimated, because not published:** the tires' rolling resistance and relaxation
   length (typical for trucks), and a front overhang of 850 mm. A relaxation length of
   300 or 600 mm instead of 450 mm moves the swings after the stop by about 0.03 g.
@@ -92,17 +123,13 @@ about the width of a line.
 - **Design data:** [Project Chrono](https://github.com/projectchrono/chrono/tree/main/src/chrono_models/vehicle/feda),
   FEDA vehicle model and [tire files](https://github.com/projectchrono/chrono/tree/main/data/vehicle/feda/tires),
   under the license below.
-- **Recordings, and Project Chrono's results:** L. S. Kjellberg, [Modelling, simulation
-  and analysis of multi-wheeled military vehicles](https://kth.diva-portal.org/smash/get/diva2:1900908/FULLTEXT01.pdf),
-  KTH Royal Institute of Technology, 2024. Figures 6 to 11, tables 2 and 3. It gives the
-  circle test a radius of 15 m, but the test plan says 30 m and the recording agrees.
-- **The test programme:** Michigan Technological University, [Cooperative Demonstration of
-  Technology](https://www.mtu.edu/cdt/downloadable-materials/cdt-technical-memorandum.pdf), 2018.
-- **Turning circle:** NATO STO-TM-AVT-308, Annex K. Second-hand: seen in a search result,
-  not in the document itself.
-
-The circle test is not in the table, because its published chart cannot show anything
-new: speed and radius alone fix the turning rate and the sideways acceleration.
+- **NATO's report:** STO technical report CDT-308, [Cooperative Demonstration of
+  Technology](https://www.mtu.edu/cdt/downloadable-materials/cdt-final-report.docx) (115 MB),
+  hosted by Michigan Technological University, whose Keweenaw Research Center ran the
+  tests in 2018. Table 3 and figures 4, 7, 11 and 15.
+- **The thesis:** L. S. Kjellberg, [Modelling, simulation and analysis of multi-wheeled
+  military vehicles](https://kth.diva-portal.org/smash/get/diva2:1900908/FULLTEXT01.pdf),
+  KTH Royal Institute of Technology, 2024. Figures 6 to 8 and 11, tables 2 and 3.
 
 ### License of the design data
 

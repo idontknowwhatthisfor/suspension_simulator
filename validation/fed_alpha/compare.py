@@ -23,7 +23,7 @@ def read(path):
     """Columns of a CSV file, as lists of numbers."""
     with open(path) as f:
         rows = list(csv.DictReader(line for line in f if not line.startswith("#")))
-    return {key: [float(row[key]) for row in rows] for key in rows[0]}
+    return {key: [float(row[key]) if row[key] else None for row in rows] for key in rows[0]}
 
 
 def simulate(sim, vehicle, *arguments):
@@ -47,12 +47,6 @@ def at(times, values, t):
     return values[i - 1] + min(max(share, 0), 1) * (values[i] - values[i - 1])
 
 
-def slope(times, values):
-    n = len(times) - 1
-    return [(values[min(i + 1, n)] - values[max(i - 1, 0)]) / (times[min(i + 1, n)] - times[max(i - 1, 0)])
-            for i in range(n + 1)]
-
-
 def correlation(a, b):
     ma, mb = sum(a) / len(a), sum(b) / len(b)
     return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / math.sqrt(
@@ -63,13 +57,49 @@ def within(times, values, start, end):
     return [v for t, v in zip(times, values) if start <= t <= end]
 
 
-def half_round(sim, height, speed):
-    """Largest upward acceleration at the driver's seat."""
+def half_round(sim, inches, speed):
+    """Largest upward acceleration at the driver's seat, g, at a speed in km/h."""
     speed /= 3.6
     seconds = (2 + 3.3 + 3) / speed  # both axles over it, and the landing
-    run = simulate(sim, TRUCK_40PSI, os.path.join(HERE, f"half_round_{height:.0f}mm.yaml"),
+    run = simulate(sim, TRUCK_40PSI, os.path.join(HERE, f"half_round_{inches:.0f}in.yaml"),
                    "--speed", f"{speed:.4f}", "--time", f"{seconds:.2f}", "--rate", "500")
     return max(run["driver_seat_accel_z_g"])
+
+
+def limiting_speed(sim, inches, limit=2.5, fastest=60):
+    """Speed (km/h) at which the seat reaches `limit` g, or None if it never does."""
+    low, high = 8, fastest
+    if half_round(sim, inches, high) < limit:
+        return None
+    while high - low > 0.2:
+        middle = 0.5 * (low + high)
+        if half_round(sim, inches, middle) < limit:
+            low = middle
+        else:
+            high = middle
+    return 0.5 * (low + high)
+
+
+def steering_arm(sim, sideways, radius=30):
+    """Angle (deg) of the steering arm that holds a circle at a sideways acceleration (g)."""
+    speed = math.sqrt(sideways * 9.81 * radius)
+
+    def curvature(steer):
+        handle, plan = tempfile.mkstemp(suffix=".yaml")
+        with os.fdopen(handle, "w") as f:
+            f.write(f"version: 1\nkind: maneuver\nname: circle\nspeed: {speed}\nduration: 7\nsteer: [[0.3, 0], [1.5, {steer}]]\n")
+        try:
+            run = simulate(sim, TRUCK, "--maneuver", plan, "--step", "2", "--rate", "50")
+        finally:
+            os.remove(plan)
+        turning, forwards = (within(run["time_s"], run[c], 5, 7) for c in ("yaw_rate_degps", "speed_kmh"))
+        return math.radians(sum(turning)) / (sum(forwards) / 3.6)
+
+    (a, turn_a), (b, turn_b) = ((s, curvature(s)) for s in (0.2, 0.3))
+    for _ in range(2):
+        c = a + (1 / radius - turn_a) * (b - a) / (turn_b - turn_a)
+        (a, turn_a), (b, turn_b) = (b, turn_b), (c, curvature(c))
+    return math.degrees(math.asin(b * 115.4 / 250))  # mm the linkage moves, and length of the arm
 
 
 def turning_circle(sim):
@@ -98,17 +128,22 @@ def main():
     parser.add_argument("--check", action="store_true", help="exit with an error if the match has got worse")
     args = parser.parse_args()
     measured = {name: read(os.path.join(HERE, "measured", name + ".csv"))
-                for name in ("half_rounds", "stop", "launch", "lane_change")}
+                for name in ("half_rounds", "half_round_limits", "stop", "launch", "lane_change", "lane_change_lean",
+                             "cornering")}
 
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         def later(name, *more):
             return pool.submit(simulate, args.sim, TRUCK, "--maneuver", os.path.join(HERE, name + ".yaml"), *more)
         waiting = {"launch": later("launch", "--step", "2"), "lane_change": later("lane_change"), "stop": later("stop")}
         circle = pool.submit(turning_circle, args.sim)
-        bumps = measured["half_rounds"]
-        peaks = list(pool.map(lambda case: half_round(args.sim, *case), zip(bumps["height_mm"], bumps["speed_kmh"])))
+        gentle, hard = (pool.submit(steering_arm, args.sim, g) for g in (0.05, 0.5))
+        bumps, limits = measured["half_rounds"], measured["half_round_limits"]
+        speeds = pool.map(lambda inches: limiting_speed(args.sim, inches), limits["height_in"])
+        jolts = pool.map(lambda case: half_round(args.sim, *case), zip(limits["height_in"], limits["test"]))
+        peaks = pool.map(lambda case: half_round(args.sim, *case), zip(bumps["height_in"], bumps["speed_kmh"]))
+        speeds, jolts, peaks = list(speeds), list(jolts), list(peaks)
         simulated = {name: run.result() for name, run in waiting.items()}
-        circle = circle.result()
+        circle, gentle, hard = circle.result(), gentle.result(), hard.result()
 
     problems = []
 
@@ -122,16 +157,22 @@ def main():
     def heading(text):
         print(f"\n{text:<50}{'measured':>9}{'susp_sim':>10}")
 
-    heading("Obstacles: peak acceleration at the driver's seat")
-    errors, chrono = [], []
-    for height, speed, real, other, model in zip(*(bumps[k] for k in ("height_mm", "speed_kmh", "measured_g", "chrono_g")), peaks):
-        row(f"{height:.0f} mm half-round at {speed:.0f} km/h", real, model, "g", 0.7 * real)
-        errors.append(abs(model / real - 1))
-        chrono.append(abs(other / real - 1))
-    average = sum(errors) / len(errors)
-    print(f"  average error {100 * average:.0f}%; the published Project Chrono model of this truck: {100 * sum(chrono) / len(chrono):.0f}%")
-    if average > 0.23:
-        problems.append("average error on obstacles")
+    heading("Obstacles (NATO report): where the seat reaches 2.5 g")
+    for inches, real, speed, jolt in zip(limits["height_in"], limits["test"], speeds, jolts):
+        row(f"{inches:.0f} inch half-round, jolt at {real:.1f} km/h", 2.5, jolt, "g", 0.6)
+        print(f"    speed for 2.5 g{real:>42.1f}" + (f"{speed:>10.1f}" if speed else "  over 60 ") + "  km/h")
+
+    heading("Obstacles (thesis): peak acceleration at the seat")
+    errors, chrono = {4: [], 8: []}, {4: [], 8: []}
+    for inches, speed, real, other, model in zip(*(bumps[k] for k in ("height_in", "speed_kmh", "measured_g", "chrono_g")), peaks):
+        row(f"{inches:.0f} inch half-round at {speed:.0f} km/h", real, model, "g", 0.7 * real)
+        errors[inches].append(abs(model / real - 1))
+        chrono[inches].append(abs(other / real - 1))
+    for inches, most in ((4, 0.20), (8, 0.30)):
+        average, theirs = (sum(e[inches]) / len(e[inches]) for e in (errors, chrono))
+        print(f"  average error over {inches} inches: {100 * average:.0f}%; Project Chrono, as published: {100 * theirs:.0f}%")
+        if average > most:
+            problems.append(f"average error over {inches} inches")
 
     heading("Stopping hard: how the truck rocks afterwards")
     for name, start, end, pick in (("first swing, forwards", 3.9, 4.3, max), ("second swing, backwards", 4.25, 4.55, min),
@@ -148,22 +189,27 @@ def main():
         a, b = (max(sign * p for p in within(d["time_s"], d["pitch_deg"], start, end)) for d in (real, model))
         row(name, a, b, "deg", 0.25)
 
-    heading("NATO lane change: how the body rolls")
-    real, model = measured["lane_change"], simulated["lane_change"]
-    model["roll_rate_degps"] = slope(model["time_s"], model["roll_deg"])
-    row("fastest roll to the right", max(real["roll_rate_degps"]), max(model["roll_rate_degps"]), "deg/s", 0.8)
-    row("fastest roll to the left", -min(real["roll_rate_degps"]), -min(model["roll_rate_degps"]), "deg/s", 0.8)
-    match = correlation(real["roll_rate_degps"], [at(model["time_s"], model["roll_rate_degps"], t) for t in real["time_s"]])
-    print(f"  correlation of the two roll rates: {match:.2f}")
-    if match < 0.95:
-        problems.append("shape of the roll rate")
+    heading("NATO lane change: how far the body leans")
+    real, model = measured["lane_change_lean"], simulated["lane_change"]
+    model["roll_deg"] = [r - model["roll_deg"][0] for r in model["roll_deg"]]
+    row("to the right", max(real["roll_deg"]), max(model["roll_deg"]), "deg", 0.5)
+    row("to the left", -min(real["roll_deg"]), -min(model["roll_deg"]), "deg", 0.5)
+    match = correlation(real["roll_deg"], [at(model["time_s"], model["roll_deg"], t) for t in real["time_s"]])
+    print(f"  correlation of the two curves: {match:.2f}")
+    if match < 0.94:
+        problems.append("shape of the lean")
 
-    heading("Steering at full lock")
+    heading("Steering")
+    test = [(g, a) for g, a in zip(measured["cornering"]["accel_y_g"], measured["cornering"]["arm_deg"])]
+    arm = [sum(abs(a) for g, a in test if low < abs(g) < high) / sum(low < abs(g) < high for g, _ in test)
+           for low, high in ((0.02, 0.1), (0.46, 0.54))]
+    row("steering arm on a 30 m circle, slowly", arm[0], gentle, "deg", 1.4)
+    row("extra steering needed at 0.5 g", arm[1] - arm[0], hard - gentle, "deg", 0.3)
     row("turning circle between walls", 15.53, circle, "m", 0.4)
 
     if args.chart:
         from chart import draw  # beside this file
-        draw(args.chart, measured, simulated, peaks)
+        draw(args.chart, measured, simulated, peaks, speeds)
         print(f"\nSaved a chart to {args.chart}")
     if args.check and problems:
         sys.exit("\nThe match has got worse: " + "; ".join(problems))

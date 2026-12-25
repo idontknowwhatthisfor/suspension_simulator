@@ -1,0 +1,6 @@
+# Speed (km/h) at which the floor under the driver's seat reached 2.5 g: the test, and what the makers of
+# five simulators got. Read from figure 15 of NATO's CDT final report, 2019 (see README.md).
+height_in,test,asac,msc,roams,cm_labs,nrmm
+8,35.1,33.8,49.9,26.7,,
+10,28.6,27.4,26.4,17.1,35.2,25.6
+12,24.0,20.9,25.4,14.8,10.1,
