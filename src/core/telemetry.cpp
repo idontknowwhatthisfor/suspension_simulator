@@ -50,6 +50,12 @@ Telemetry::Telemetry(const Simulation& simulation, const Driver* driver) : simul
   });
   add("body_accel_z_g", "Vertical acceleration", "g",
       [this, chassis] { return simulation_.acceleration(chassis).z() / kGravity; });
+  for (size_t i = 0; i < a.sensors.size(); ++i) {
+    std::string label = a.sensors[i].name;
+    std::replace(label.begin(), label.end(), '_', ' ');
+    add(a.sensors[i].name + "_accel_z_g", "Vertical acceleration", "g",
+        [this, i] { return simulation_.sensors()[i] / kGravity; }, -1, label);
+  }
   add("roll_deg", "Roll", "deg", [this] { return chassisAngles(simulation_).x() / kDeg; });
 
   for (size_t i = 0; i < a.wheels.size(); ++i) {

@@ -102,6 +102,11 @@ void describeVehicle(const VehicleSpec& spec) {
     }
     std::printf("\n");
   }
+  for (const auto& s : spec.sensors) {
+    std::printf("  sensor     %s, %s\n", s.name.c_str(),
+                s.filter > 0 ? ("filtered at " + std::to_string(static_cast<int>(std::lround(s.filter))) + " Hz").c_str()
+                             : "unfiltered");
+  }
 }
 
 // Checks one file, printing a summary when it is usable.
@@ -132,8 +137,10 @@ void checkFile(const std::string& argument, Diagnostics& diag) {
     const auto spec = loadManeuver(*doc, diag);
     if (!spec) return;
     std::printf("%s: OK, maneuver '%s'\n", argument.c_str(), spec->name.c_str());
-    std::printf("  speed      %g m/s at the start\n", spec->speed);
-    std::printf("  pedals     %s\n", spec->throttle || spec->brake ? "as listed" : "hold the speed");
+    std::printf("  speed      %g m/s at the start%s\n", spec->speed, spec->speedPlan ? ", then as listed" : "");
+    std::printf("  pedals     %s\n", spec->throttle || spec->brake ? "as listed"
+                                     : spec->speedPlan              ? "follow the listed speeds"
+                                                                    : "hold the speed");
     std::printf("  steering   %s\n", spec->steer ? "as listed" : "follows the road");
   } else {
     const std::vector<std::string> kinds{"suspension", "terrain", "vehicle", "maneuver"};

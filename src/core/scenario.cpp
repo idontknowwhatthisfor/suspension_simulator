@@ -21,7 +21,10 @@ Scenario::Scenario(const VehicleSpec& vehicle, ManeuverSpec maneuver, std::share
       terrain_(std::move(terrain)),
       vehicle_(vehicle),
       options_(options) {
-  if (options_.speed > 0) maneuver.speed = options_.speed;
+  if (options_.speed > 0) {
+    maneuver.speed = options_.speed;
+    maneuver.speedPlan.reset();
+  }
   options_.speed = maneuver.speed;
   if (options_.duration <= 0) options_.duration = maneuver.duration;
   maneuver_ = std::move(maneuver);

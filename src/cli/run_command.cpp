@@ -56,7 +56,7 @@ std::optional<Scenario> openScenario(const Args& args, Scenario::Options options
     const auto maneuver = maneuverDoc ? loadManeuver(*maneuverDoc, diag) : std::nullopt;
     if (diag.hasErrors() || !vehicle || !maneuver) return std::nullopt;
     Scenario scenario(*vehicle, *maneuver, terrain, options);
-    std::printf("%s, %s at %.0f m/s %s\n", vehicle->name.c_str(), maneuver->name.c_str(),
+    std::printf("%s, %s at %.3g m/s %s\n", vehicle->name.c_str(), maneuver->name.c_str(),
                 scenario.options().speed, where.c_str());
     return scenario;
   }
@@ -68,7 +68,7 @@ std::optional<Scenario> openScenario(const Args& args, Scenario::Options options
   }
   if (diag.hasErrors() || !suspension) return std::nullopt;
   if (terrain && !args.flag("speed")) options.speed = 10;
-  std::printf("%s on a test rig with %.0f kg on each wheel, at %.0f m/s %s\n", suspension->name.c_str(),
+  std::printf("%s on a test rig with %.0f kg on each wheel, at %.3g m/s %s\n", suspension->name.c_str(),
               suspension->rigSprungMass, options.speed, where.c_str());
   return Scenario(*suspension, terrain, options);
 }

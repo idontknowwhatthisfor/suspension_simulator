@@ -75,6 +75,9 @@ class MapReader {
 // Parses a scalar as a finite number.
 std::optional<double> parseNumber(const YAML::Node& node);
 
+// Names in files may use letters, digits, _ and -.
+bool isUsableName(const std::string& name);
+
 // Checks `version: 1` and reads `kind:`, which must match when present.
 void readHeader(MapReader& map, const std::string& expectedKind);
 

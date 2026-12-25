@@ -19,6 +19,11 @@ double Schedule::at(double time) const {
   return points.value(time);
 }
 
+double Schedule::slopeAt(double time) const {
+  if (constant || time < points.x.front() || time >= points.x.back()) return 0;
+  return points.slope(time);
+}
+
 namespace {
 
 std::optional<SuspensionSpec> openSuspension(MapReader& map, const std::string& vehicleFile,
@@ -60,6 +65,35 @@ Mat3 readInertia(MapReader& map) {
     map.errorAt("inertia", "'inertia' values must be greater than zero");
   }
   return inertia;
+}
+
+void readSensors(MapReader& root, VehicleSpec& v, Diagnostics& diag) {
+  if (!root.has("sensors")) return;
+  const YAML::Node list = root.child("sensors");
+  if (!list.IsSequence()) {
+    root.errorAt("sensors", "'sensors' must be a list, e.g. - {name: driver_seat, at: [-1200, 400, 500]}");
+    return;
+  }
+  std::set<std::string> names{"body"};  // whose acceleration is always recorded
+  int index = 0;
+  for (const auto& node : list) {
+    MapReader map(node, "sensor " + std::to_string(++index), v.file, diag);
+    if (!map.valid()) continue;
+    SensorSpec s;
+    s.name = map.requireText("name");
+    if (!s.name.empty()) {
+      map.rename("sensor '" + s.name + "'");
+      if (!isUsableName(s.name)) {
+        map.errorAt("name", "'" + s.name + "' is not a usable name (use letters, digits, _ and -)");
+      } else if (!names.insert(s.name).second) {
+        map.errorAt("name", "this name is already used");
+      }
+    }
+    if (const auto at = map.vec3("at", true)) s.at = *at * kMm;
+    s.filter = map.number("filter", 0, Range::Positive);
+    map.finish();
+    v.sensors.push_back(s);
+  }
 }
 
 }  // namespace
@@ -106,6 +140,7 @@ std::optional<VehicleSpec> loadVehicle(const YamlDocument& doc, Diagnostics& dia
       axle.brakeShare = map.number("brake_share", 1.0 / static_cast<double>(axles.size()), Range::NonNegative);
       if (auto s = openSuspension(map, doc.name, diag)) {
         axle.suspension = std::move(*s);
+        if (map.has("tire")) axle.suspension.wheel.tire = readTire(map.child("tire"), doc.name, diag);
         const bool canSteer = std::any_of(axle.suspension.joints.begin(), axle.suspension.joints.end(),
                                           [](const JointSpec& j) { return j.steer; });
         if (steered && !canSteer) {
@@ -166,6 +201,7 @@ std::optional<VehicleSpec> loadVehicle(const YamlDocument& doc, Diagnostics& dia
     v.clearance = b.number("clearance", v.clearance / kMm, Range::Positive) * kMm;
     b.finish();
   }
+  readSensors(root, v, diag);
   root.finish();
 
   if (diag.errorCount() != errorsBefore) return std::nullopt;
@@ -237,10 +273,19 @@ std::optional<ManeuverSpec> loadManeuver(const YamlDocument& doc, Diagnostics& d
   MapReader root(doc.root, "maneuver file", doc.name, diag);
   readHeader(root, "maneuver");
   m.name = root.text("name", "maneuver");
-  m.speed = root.requireNumber("speed", "m/s at the start", Range::NonNegative);
-  m.duration = root.number("duration", 0, Range::Positive);
+  if (root.has("speed") && root.child("speed").IsSequence()) {
+    m.speedPlan = readSchedule(root, "speed", 0, 100);
+    if (m.speedPlan) m.speed = m.speedPlan->at(0);
+    if (m.speedPlan && !m.speedPlan->constant) m.duration = m.speedPlan->points.x.back();
+  } else {
+    m.speed = root.requireNumber("speed", "m/s at the start", Range::NonNegative);
+  }
+  m.duration = root.number("duration", m.duration, Range::Positive);
   m.throttle = readSchedule(root, "throttle", 0, 1);
   m.brake = readSchedule(root, "brake", 0, 1);
+  if (m.speedPlan && (m.throttle || m.brake)) {
+    root.errorAt("speed", "a list of speeds already decides the pedals; leave out 'throttle' and 'brake'");
+  }
   m.steer = readSchedule(root, "steer", -1, 1);
   root.finish();
   if (diag.errorCount() != errorsBefore) return std::nullopt;

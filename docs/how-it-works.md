@@ -28,9 +28,16 @@ stay stable. A run starts from the position where every force balances.
 
 A fan of 85 spokes in each of three slices across the tire feels for the ground.
 Spokes that reach it early push back along themselves. A kerb therefore pushes the
-wheel backwards as well as up, and a gap narrower than the tire is bridged. On flat
-ground the result is exactly the vertical stiffness in the file. Past 70% of the
-sidewall, the rim takes over and the tire becomes nine times stiffer.
+wheel backwards as well as up, and a gap narrower than the tire is bridged.
+
+The steel belt under the tread ties the spokes together: a dent draws in the tread
+beside it, fading to a third over 17% of the radius. That distance comes from the
+measured footprint of a car tire ([Lee and Taheri, 2019](https://doi.org/10.1177/0954407018771253)).
+It is why a narrow obstacle still carries a good share of the load.
+
+On flat ground the result is exactly the vertical stiffness or load curve in the
+file. Without a curve, the rim takes over past 70% of the sidewall and the tire
+becomes nine times stiffer.
 
 Grip follows Pacejka's magic formula in its simplest form, with one limit shared by
 braking and cornering. It builds up over a short rolling distance, which also lets

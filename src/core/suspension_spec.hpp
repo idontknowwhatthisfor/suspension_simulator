@@ -76,15 +76,20 @@ struct ForceSpec {
   double bumpDamping = 0;             // N s/m while shortening
   double reboundDamping = 0;          // N s/m while lengthening
   Curve damperCurve;                  // shortening speed (m/s) -> force (N)
+  Curve quickDamperCurve;             // the same at the start of a movement...
+  double damperLag = 0;               // s ...which changes into damperCurve over this time
   std::optional<double> minLength;    // m; bump_stop pushes back below this
   std::optional<double> maxLength;    // m; bump_stop pulls back above this
+  Curve stopCurve;                    // m past the limit -> force (N), instead of stiffness
 };
 
 struct TireSpec {
   std::string name = "road_default";
   double stiffness = 220000;       // N/m, vertical
+  Curve loadCurve;                 // squash on flat ground (m) -> load (N), instead of stiffness
   double damping = 300;            // N s/m, vertical
   double friction = 1.0;           // peak grip coefficient at the nominal load
+  std::optional<double> sideFriction;  // the same for cornering, when it differs
   double nominalLoad = 4000;       // N
   double loadSensitivity = 0.10;   // fraction of grip lost when load doubles
   double corneringStiffness = 16;  // side force per unit load, per radian of slip angle

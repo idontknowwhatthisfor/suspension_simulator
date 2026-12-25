@@ -1,6 +1,7 @@
 // What the wheels roll on.
 #pragma once
 
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -44,13 +45,20 @@ struct WheelContact {
 // its width. A spoke that reaches the ground early is squashed, and pushes back
 // along itself. So a kerb pushes the wheel backwards as well as up, a pothole
 // narrower than the tire is bridged, and a leaning wheel presses on its edge.
+// The belt under the tread ties the spokes together: a dent draws in the tread
+// beside it, so even a narrow obstacle carries a good share of the load.
 class WheelProbe {
  public:
   WheelProbe(double radius, double width);
   // `axle` is the unit spin axis.
   WheelContact find(const Ground& ground, const Vec3& center, const Vec3& axle) const;
 
+  // Length of tread that rests on flat ground when squashed by `depth`.
+  double footprint(double depth) const;
+
  private:
+  using Dents = std::array<double, 85>;  // m each spoke is squashed, from back to front
+  void drawIn(Dents& dents) const;
   double depthFromPush(double push) const;
 
   double radius_, width_;

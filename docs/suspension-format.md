@@ -107,6 +107,8 @@ joints:
 | `bump_damping`, `rebound_damping` | N·s/m while shortening and lengthening |
 | `spring_curve` | Instead of `stiffness`: a list of `[compression mm, force N]` |
 | `damper_curve` | Instead of the damping values: a list of `[shortening speed m/s, force N]` |
+| `damper_lag` | ms a damper takes to build up its force, for frequency-selective dampers. Default 0 |
+| `quick_damper_curve` | What such a damper does at first, before the lag has passed. Default no force |
 
 Leave out the spring keys for a damper on its own, or the damping keys for a
 spring on its own. A spring only pushes: beyond its free length it is loose.
@@ -114,7 +116,8 @@ spring on its own. A spring only pushes: beyond its free length it is loose.
 **`bump_stop`** ends the travel. It pushes back when the distance between `from`
 and `to` drops below `min_length`, and pulls back above `max_length` (mm, one or
 both). `stiffness` is in N/m and `damping` in N·s/m. For a stop that hardens
-gradually, use two with different lengths.
+gradually, give a `curve` instead of `stiffness`: a list of
+`[mm past the limit, force N]` that starts with `[0, 0]`.
 
 **`anti_roll_bar`** joins the two sides, so it needs `mirror: true`. `at` is where
 it pushes on a moving part, such as `lower_arm.arb_link`. `stiffness` is the force
@@ -150,8 +153,10 @@ wheel:
 | Tire setting | `road_default` | Meaning |
 |---|---|---|
 | `stiffness` | 220000 | Vertical, N/m |
+| `load_curve` | – | Instead of `stiffness`: a measured list of `[squash mm, load N]` on flat ground, from `[0, 0]` until the rim touches |
 | `damping` | 300 | Vertical, N·s/m |
 | `friction` | 1.0 | Peak grip at the nominal load, multiplied by the ground's own |
+| `side_friction` | as `friction` | The same for cornering. Truck tires have about 20% less |
 | `nominal_load` | 4000 | N |
 | `load_sensitivity` | 0.10 | Share of grip lost when the load doubles |
 | `cornering_stiffness` | 16 | Side force per newton of load, per radian of slip angle |

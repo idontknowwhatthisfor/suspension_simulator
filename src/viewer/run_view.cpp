@@ -327,11 +327,17 @@ class RunView {
     for (const char* measure : kChartSets[static_cast<size_t>(chartSet_)].measures) {
       LineChart c = base;
       c.title = measure;
+      size_t sensors = 0;
       for (const Channel& channel : telemetry_->channels()) {
         if (channel.measure != measure) continue;
         c.unit = channel.unit;
-        c.series.push_back({channel.label,
-                            channel.wheel >= 0 ? theme::kSeries[channel.wheel % 4] : theme::kInkSoft,
+        // Wheels have their own colours. The body is grey, and its sensors borrow
+        // colours, as they never share a chart with wheels.
+        const bool body = channel.wheel < 0 && channel.label.empty();
+        const Color color = body                 ? theme::kInkSoft
+                            : channel.wheel >= 0 ? theme::kSeries[channel.wheel % 4]
+                                                 : theme::kSeries[sensors++ % 4];
+        c.series.push_back({body ? "body" : channel.label, color,
                             {channel.values.begin() + first, channel.values.end()}});
       }
       c.minSpan = leastSpan(c.unit);
@@ -339,8 +345,9 @@ class RunView {
       if (!c.series.empty()) charts.push_back(std::move(c));
     }
 
-    const bool wheels = !charts.empty() && charts[0].series.size() > 1;
-    const float top = 48, legend = wheels ? (charts[0].series.size() > 2 ? 42.0f : 24.0f) : 0, axis = 36;
+    const size_t lines = charts.empty() ? 0 : charts[0].series.size();
+    const float top = 48, axis = 36;
+    const float legend = lines > 1 ? 6 + 18 * static_cast<float>((lines + 1) / 2) : 0;
     const float available = window_.height() - kMargin - 104 - top - legend - axis;
     const float each = std::min(150.0f, available / static_cast<float>(std::max<size_t>(1, charts.size())));
     const Rectangle r{window_.width() - kChartPanelWidth - kMargin, kMargin, kChartPanelWidth,
@@ -355,8 +362,8 @@ class RunView {
       x += 79;
     }
     float y = r.y + top;
-    if (wheels) {
-      // Two wheels to a row.
+    if (lines > 1) {
+      // Two names to a row.
       const auto& all = charts[0].series;
       for (size_t i = 0; i < all.size(); i += 2) {
         ui.legend(r.x + 14, y, {all[i]});

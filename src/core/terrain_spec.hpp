@@ -21,6 +21,9 @@ struct RoughnessLayer {  // random road surface with an ISO 8608 spectrum
 struct BumpLayer {
   double x = 0, length = 0, height = 0, y = 0, width = 0;
 };
+struct HalfRoundLayer {  // half a cylinder across the road, a standard test obstacle
+  double x = 0, radius = 0, y = 0, width = 0;
+};
 struct StepLayer {
   double x = 0, height = 0;
   double ramp = 0.02;  // distance over which it rises
@@ -57,7 +60,7 @@ struct MeshLayer {  // OBJ model, may have overhangs
 };
 
 using LayerShape =
-    std::variant<RoughnessLayer, BumpLayer, StepLayer, SlopeLayer, SineLayer, PotholeLayer,
+    std::variant<RoughnessLayer, BumpLayer, HalfRoundLayer, StepLayer, SlopeLayer, SineLayer, PotholeLayer,
                  DitchLayer, HeightmapLayer, ProfileLayer, MeshLayer>;
 
 struct LayerSpec {

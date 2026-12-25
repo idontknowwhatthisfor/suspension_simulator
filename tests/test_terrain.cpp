@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <catch2/generators/catch_generators.hpp>
 #include <random>
 
 #include "core/ground.hpp"
@@ -47,6 +48,16 @@ TEST_CASE("each terrain layer has the shape its settings describe") {
     CHECK(t->height(30.25, 2) == Approx(0.08));
     CHECK(t->height(30.25, 0.9) == 0);
     CHECK(t->height(30.25, -2) == 0);
+  }
+  SECTION("half-round") {
+    const auto t = buildTerrain("  - {type: half_round, x: 30, radius: 0.1}\n");
+    CHECK(t->height(29.99, 0) == 0);
+    CHECK(t->height(30.1, 0) == Approx(0.1));
+    CHECK(t->height(30.16, 4.9) == Approx(0.08));  // 3-4-5 triangle
+    CHECK(t->height(30.21, 0) == 0);
+    const auto left = buildTerrain("  - {type: half_round, x: 30, radius: 0.1, y: 2, width: 1}\n");
+    CHECK(left->height(30.1, 2.4) == Approx(0.1));
+    CHECK(left->height(30.1, 1.4) == 0);
   }
   SECTION("step up and down") {
     const auto t = buildTerrain("  - {type: step, x: 10, height: 0.1}\n  - {type: step, x: 20, height: -0.1}\n");
@@ -281,6 +292,63 @@ TEST_CASE("wheels react to edges and gaps like round, springy objects") {
   }
 }
 
+namespace {
+
+// Ground that only exists where `inside` says; elsewhere there is a deep hole.
+struct Plateau : FlatGround {
+  double from, to;
+  Plateau(double a, double b) : from(a), to(b) {}
+  std::optional<double> raycast(const Vec3& at, const Vec3& direction, double reach) const override {
+    const auto t = FlatGround::raycast(at, direction, reach);
+    if (!t) return t;
+    const double x = at.x() + *t * direction.x();
+    return x >= from && x <= to ? t : std::nullopt;
+  }
+};
+
+}  // namespace
+
+TEST_CASE("a tire's footprint is as long as the measured one") {
+  // P235/55R19 at 2.3 bar, 24.3 mm of squash (Lee and Taheri, 2019).
+  CHECK(WheelProbe(0.374, 0.235).footprint(0.0243) == Approx(0.172).margin(0.004));
+
+  // Only the ground under the footprint matters.
+  const WheelProbe probe(0.5, 0.3);
+  const double squash = 0.04, half = 0.5 * probe.footprint(squash);
+  const auto depthOn = [&](double share) {
+    return probe.find(Plateau(-share * half, share * half), Vec3(0, 0, 0.5 - squash), Vec3::UnitY()).depth;
+  };
+  CHECK(depthOn(10) == Approx(squash).epsilon(1e-6));
+  CHECK(depthOn(1.2) == Approx(squash).epsilon(0.01));
+  CHECK(depthOn(0.6) < 0.97 * squash);
+}
+
+TEST_CASE("a narrow obstacle carries less than flat ground, but not much less") {
+  const WheelProbe probe(0.5, 0.3);
+  const double squash = 0.05;
+  const auto carried = [&](const std::string& layer, double top) {
+    const auto t = buildTerrain(layer);
+    return probe.find(*t, Vec3(50, 0, 0.5 + top - squash), Vec3::UnitY()).depth / squash;
+  };
+  const double small = carried("  - {type: half_round, x: 49.9, radius: 0.1}\n", 0.1);
+  const double large = carried("  - {type: half_round, x: 49.8, radius: 0.2}\n", 0.2);
+  // Spokes that squash one by one, without a belt, would carry 0.53 and 0.66.
+  INFO("share of the load on flat ground: " << small << " on 100 mm, " << large << " on 200 mm");
+  CHECK(small > 0.62);
+  CHECK(large > small);
+  CHECK(large < 0.9);
+}
+
+TEST_CASE("a tire can follow a measured load curve") {
+  WheelSpec w;
+  w.tire.loadCurve = {{0, 0.02, 0.05, 0.06}, {0, 3000, 12000, 40000}};
+  double stiffness = 0;
+  CHECK(squashForce(w, 0.035, &stiffness) == Approx(7500));
+  CHECK(stiffness == Approx(300000));
+  CHECK(squashForce(w, 0.055, &stiffness) == Approx(26000));
+  CHECK(stiffness == Approx(2.8e6));
+}
+
 TEST_CASE("grip patches change the surface") {
   const auto t = buildTerrain("  - {type: bump, x: 1, length: 1, height: 0}\n",
                               "patches:\n  - {x: [20, 30], friction: 0.2}\n  - {x: [25, 30], y: [0, 5], friction: 0.1}\n");
@@ -323,9 +391,25 @@ TEST_CASE("the grip curve has the right start, peak and slide") {
   for (double s = 0; s < 1; s += 0.001) most = std::max(most, side(s));
   CHECK(most == Approx(800).epsilon(1e-3));
 
+  // Truck tires grip less sideways than lengthways.
+  in.surface = 1;
+  tire.sideFriction = 0.7;
+  most = 0;
+  double mostAlong = 0;
+  for (double s = 0; s < 1; s += 0.001) {
+    most = std::max(most, side(s));
+    in.slideY = 0;
+    in.slideX = -s * in.rolling;
+    mostAlong = std::max(mostAlong, evaluateGrip(tire, {s, 0}, in).x);
+    in.slideX = 0;
+  }
+  CHECK(most == Approx(0.7 * 4000).epsilon(1e-3));
+  CHECK(mostAlong == Approx(4000).epsilon(1e-3));
+  CHECK(side(1e-4) / 1e-4 == Approx(4000 * tire.corneringStiffness).epsilon(1e-3));
+
   // Doubling the load loses the stated share of grip.
   tire.loadSensitivity = 0.1;
-  CHECK(peakFriction(tire, 8000) == Approx(0.9 * peakFriction(tire, 4000)));
+  CHECK(peakFriction(tire, 8000).x() == Approx(0.9 * peakFriction(tire, 4000).x()));
 }
 
 TEST_CASE("slip builds up over the relaxation length") {
@@ -355,7 +439,8 @@ TEST_CASE("slip builds up over the relaxation length") {
 }
 
 TEST_CASE("the slope of the grip curve agrees with finite differences") {
-  const TireSpec tire;
+  TireSpec tire;
+  tire.sideFriction = GENERATE(1.0, 0.6);
   for (double rolling : {0.0, 1.0, 25.0}) {
     for (double x : {0.0, 0.02, -0.05}) {
       for (double y : {0.0, 0.03, -0.04}) {

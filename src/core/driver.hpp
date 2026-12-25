@@ -26,6 +26,7 @@ class Driver {
 
  private:
   void holdSpeed(const Simulation& simulation, double speed);
+  double engineTorque(const Simulation& simulation) const;  // N m at the wheels, at full throttle
   void followRoad(const Simulation& simulation, double speed);
 
   VehicleSpec vehicle_;

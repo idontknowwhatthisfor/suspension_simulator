@@ -172,6 +172,18 @@ class Bump : public HeightLayer {
   BumpLayer s_;
 };
 
+class HalfRound : public HeightLayer {
+ public:
+  explicit HalfRound(const HalfRoundLayer& s) : s_(s) { from = s.x, to = s.x + 2 * s.radius; }
+  double height(double x, double y) const override {
+    const double t = x - s_.x - s_.radius;
+    return std::sqrt(std::max(0.0, s_.radius * s_.radius - t * t)) * acrossWindow(y, s_.y, s_.width, 0.02);
+  }
+
+ private:
+  HalfRoundLayer s_;
+};
+
 class Step : public HeightLayer {
  public:
   explicit Step(const StepLayer& s) : s_(s) { from = s.x; }
@@ -363,6 +375,8 @@ std::shared_ptr<const Terrain> Terrain::build(const TerrainSpec& spec, Diagnosti
       made = std::make_unique<Roughness>(*s, spec.length, spec.width);
     } else if (const auto* s1 = std::get_if<BumpLayer>(&layer.shape)) {
       made = std::make_unique<Bump>(*s1);
+    } else if (const auto* s0 = std::get_if<HalfRoundLayer>(&layer.shape)) {
+      made = std::make_unique<HalfRound>(*s0);
     } else if (const auto* s2 = std::get_if<StepLayer>(&layer.shape)) {
       made = std::make_unique<Step>(*s2);
     } else if (const auto* s3 = std::get_if<SlopeLayer>(&layer.shape)) {

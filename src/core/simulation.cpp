@@ -12,8 +12,8 @@ constexpr double kJointTolerance = 1e-10;  // m or rad (and per second for speed
 constexpr int kMaxCorrections = 12;
 constexpr double kBrokenJoint = 1e-3;      // m or rad; give up beyond this
 constexpr double kRackSpeed = 0.25;        // m/s, about as fast as a person can steer
-constexpr double kBrakeStiffness = 60000;  // N m/rad, twist of a gripped brake and its mounting
-constexpr double kBrakeDamping = 250;      // N m s/rad
+constexpr double kBrakeStiffness = 1e6;    // N m/rad, twist of a gripped brake; far stiffer than a tire
+constexpr double kBrakeDamping = 1000;     // N m s/rad
 
 // Jacobian rows padded with zeros for the wheel spins.
 void padJacobian(MatX& jacobian, int columns) {
@@ -45,6 +45,7 @@ Simulation::Simulation(Assembly assembly, std::shared_ptr<const Ground> ground, 
   state_.wheelAngle.assign(wheels, 0.0);
   state_.slip.resize(wheels);
   state_.brakeTwist.assign(wheels, 0.0);
+  state_.settledSpeed.assign(assembly_.forces.size(), 0.0);
   controls.drive.assign(wheels, 0.0);
   controls.brake.assign(wheels, 0.0);
   controls.rack.assign(assembly_.suspensions.size(), 0.0);
@@ -52,6 +53,8 @@ Simulation::Simulation(Assembly assembly, std::shared_ptr<const Ground> ground, 
   wheels_.resize(wheels);
   frames_.resize(wheels);
   for (const auto& w : assembly_.wheels) probes_.emplace_back(w.spec.radius, w.spec.width);
+  for (const auto& s : assembly_.sensors) sensorFilters_.emplace_back(s.filter, h_);
+  sensors_.assign(assembly_.sensors.size(), 0.0);
   if (assembly_.guide && assembly_.freeVehicle) assembly_.guide->active = false;
   impulse_ = jointForces_ = VecX::Zero(countRows(constraints_));
   refresh();
@@ -71,6 +74,14 @@ Vec3 Simulation::acceleration(int body) const {
   const int at = assembly_.system.offset(body);
   if (at < 0 || velocityBefore_.size() != state_.velocity.size()) return Vec3::Zero();
   return (state_.velocity - velocityBefore_).segment<3>(at) / h_;
+}
+Vec3 Simulation::acceleration(const BodyPoint& point) const {
+  const int at = assembly_.system.offset(point.body);
+  if (at < 0 || velocityBefore_.size() != state_.velocity.size()) return Vec3::Zero();
+  const Mat3& r = state_.poses[static_cast<size_t>(point.body)].R;
+  const Vec3 spin = state_.velocity.segment<3>(at + 3);
+  const Vec3 spinUp = (state_.velocity - velocityBefore_).segment<3>(at + 3) / h_;
+  return acceleration(point.body) + r * (spinUp.cross(point.local) + spin.cross(spin.cross(point.local)));
 }
 
 void Simulation::applyWheels(StepEquations::Purpose purpose) {
@@ -257,7 +268,7 @@ void Simulation::setSpeed(double speed) {
 
 void Simulation::assemble(StepEquations::Purpose purpose, double h) {
   equations_.begin(assembly_.system, spinInertias_, state_.poses, state_.velocity, gravity, h, purpose);
-  applyForceElements(assembly_, state_.poses, equations_, forces_);
+  applyForceElements(assembly_, state_.poses, state_.settledSpeed, equations_, forces_);
   applyWheels(purpose);
   applyBodyContact();
   if (purpose == StepEquations::Purpose::Motion) applyDriveAndBrakes();
@@ -313,6 +324,7 @@ std::string Simulation::worstJoint() const {
 void Simulation::step() {
   velocityBefore_ = state_.velocity;
   assemble(StepEquations::Purpose::Motion, h_);
+  followSpeed(assembly_, forces_, h_, state_.settledSpeed);
   const Eigen::PartialPivLU<MatX> mass(equations_.matrix());
   const VecX pushed = mass.solve(equations_.rhs());  // velocity change without joints
   const int rows = static_cast<int>(now_.error.size());
@@ -379,6 +391,9 @@ void Simulation::step() {
     const double carried = axle.dot(angularVelocity(w.center.body));
     state_.wheelAngle[i] =
         std::remainder(state_.wheelAngle[i] + h_ * (wheelSpin(static_cast<int>(i)) - carried), 2 * kPi);
+  }
+  for (size_t i = 0; i < sensors_.size(); ++i) {
+    sensors_[i] = sensorFilters_[i].next(acceleration(assembly_.sensors[i].at).z());
   }
   state_.time += h_;
 }

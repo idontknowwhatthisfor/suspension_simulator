@@ -52,6 +52,12 @@ TerrainArt::TerrainArt(const Terrain* terrain) {
       if (b->width > 0) {
         for (double side : {-0.5, 0.5}) addSpan(yExtra, b->y + side * (b->width - 0.2), side * 0.2, 4);
       }
+    } else if (const auto* h = std::get_if<HalfRoundLayer>(&layer.shape)) {
+      // Closer together at the foot, where it is steepest.
+      for (int i = 0; i <= 16; ++i) xExtra.push_back(h->x + h->radius * (1 - std::cos(kPi * i / 16)));
+      if (h->width > 0) {
+        for (double side : {-0.5, 0.5}) addSpan(yExtra, h->y + side * (h->width - 0.04), side * 0.04, 1);
+      }
     } else if (const auto* s = std::get_if<StepLayer>(&layer.shape)) {
       addSpan(xExtra, s->x, s->ramp, 1);
     } else if (const auto* p = std::get_if<PotholeLayer>(&layer.shape)) {

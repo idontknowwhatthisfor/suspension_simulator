@@ -33,6 +33,7 @@ body: {size: [4600, 1500, 1420], front_overhang: 850, clearance: 150}
 | `steering` | `rack_travel` in mm each way at full lock |
 | `engine` | `max_wheel_torque` in N·m on all driven wheels together, and `max_power` in W |
 | `brakes` | `max_wheel_torque` in N·m on all wheels together |
+| `sensors` | Accelerometers on the body. See below |
 | `body` | Outline used for drawing and for hitting the ground: `size` as `[length, width, height]`, `front_overhang` ahead of the front axle, `clearance` below. All optional |
 
 | Axle key | Meaning |
@@ -43,8 +44,20 @@ body: {size: [4600, 1500, 1420], front_overhang: 850, clearance: 150}
 | `steered` | `true` to connect it to the steering |
 | `steer_ratio` | Rack travel relative to the front. Negative turns the other way, for rear steering |
 | `drive_share`, `brake_share` | How the axles divide the torque. 1 and 1 is half each |
+| `tire` | Replaces the tire in the suspension file. Same settings as there |
 
 The program works out by itself which way each rack must move to turn left.
+
+A sensor records the vertical acceleration of a point on the body, as
+`driver_seat_accel_z_g` for this one:
+
+```yaml
+sensors:
+  - {name: driver_seat, at: [-1500, 400, 700], filter: 30}
+```
+
+`filter` smooths the signal with a four-pole Butterworth low-pass filter at that
+frequency in Hz, as test equipment does. Leave it out for the raw signal.
 
 ## Maneuvers
 
@@ -64,9 +77,10 @@ steer: [[0.5, 0], [0.8, 0.1]]
 
 | Key | Meaning |
 |---|---|
-| `speed` | m/s at the start |
-| `duration` | s. Left out, the run ends with the terrain |
+| `speed` | m/s at the start. Or a list of `[time, m/s]` to follow, such as a recorded drive |
+| `duration` | s. Left out, the run ends with the list of speeds or the terrain |
 | `throttle`, `brake` | 0 to 1. Leave out both to hold the starting speed |
 | `steer` | −1 (full right) to 1 (full left). Leave it out to stay in the middle of the road |
 
-Each is a number, or a list of `[time, value]` pairs joined by straight lines.
+Pedals and steering are a number, or a list of `[time, value]` pairs joined by
+straight lines.

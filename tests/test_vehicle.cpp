@@ -1,6 +1,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "core/filter.hpp"
 #include "core/scenario.hpp"
 #include "core/telemetry.hpp"
 #include "core/vehicle_loader.hpp"
@@ -132,6 +133,23 @@ TEST_CASE("mistakes in vehicle and maneuver files are explained") {
              ContainsSubstring("the times in 'steer' must increase"));
   CHECK_THAT(problems("maneuver", "speed: 10\nbrake: 1.5"), ContainsSubstring("must be from 0 to 1"));
   CHECK_THAT(problems("maneuver", "steer: 0"), ContainsSubstring("missing 'speed'"));
+  CHECK_THAT(problems("maneuver", "speed: [[0, 5], [2, 9]]\nbrake: 0"),
+             ContainsSubstring("a list of speeds already decides the pedals"));
+  CHECK_THAT(problems("maneuver", "speed: [[0, 5], [2, -9]]"), ContainsSubstring("must be from 0 to 100"));
+  CHECK_THAT(problems("vehicle", car + "sensors: {name: seat, at: [0, 0, 0]}\n"), ContainsSubstring("'sensors' must be a list"));
+  CHECK_THAT(problems("vehicle", car + "sensors: [{name: my seat, at: [0, 0, 0]}]\n"), ContainsSubstring("not a usable name"));
+  CHECK_THAT(problems("vehicle", car + "sensors: [{name: body, at: [0, 0, 0]}]\n"), ContainsSubstring("this name is already used"));
+  CHECK_THAT(problems("vehicle", car + "sensors: [{name: seat}]\n"), ContainsSubstring("missing 'at'"));
+}
+
+TEST_CASE("an axle can have other tires than its suspension file") {
+  const std::string car = templateText("vehicle", "hatchback");
+  const VehicleSpec v = vehicle(edited(car, "{name: rear, ", "{name: rear, tire: {preset: race_slick, friction: 1.5}, "));
+  CHECK(v.axles[0].suspension.wheel.tire.name == "road_default");
+  CHECK(v.axles[1].suspension.wheel.tire.name == "race_slick");
+  CHECK(v.axles[1].suspension.wheel.tire.friction == 1.5);
+  CHECK_THAT(problems("vehicle", edited(car, "{name: rear, ", "{name: rear, tire: race_slik, ")),
+             ContainsSubstring("did you mean 'race_slick'?"));
 }
 
 TEST_CASE("a vehicle can use suspension files of its own") {
@@ -268,6 +286,77 @@ TEST_CASE("braking obeys the laws of motion") {
   const Vec3 com = centreOfMass(s);
   const double still = m * kGravity * (com.x() - s.wheels()[2].contact.point.x()) / wheelbase;
   CHECK(front - still == Approx(m * slowing * com.z() / wheelbase).epsilon(0.05));
+}
+
+TEST_CASE("the driver keeps to a list of speeds, using all the engine has") {
+  const VehicleSpec v = vehicleTemplate("sports_sedan");
+  // At 30 m/s only half of the engine's peak torque is left.
+  const std::string plan = "speed: [[0, 20], [1, 20], [8, 30], [10, 30], [13, 15], [14, 15]]\nsteer: 0";
+  const Drive d = drive(v, plan);
+  CHECK(d.run->simulation().state().time == Approx(14));
+  const auto speedAt = [&](double t) { return d.log->find("speed_kmh")->values[static_cast<size_t>(100 * t)] / 3.6; };
+  CHECK(speedAt(4.5) == Approx(25).margin(0.3));
+  CHECK(speedAt(9) == Approx(30).margin(0.3));
+  CHECK(speedAt(11.5) == Approx(22.5).margin(0.3));
+  // A speed given for the whole run replaces the list.
+  Scenario::Options o;
+  o.speed = 12;
+  o.duration = 3;
+  CHECK(drive(v, plan, nullptr, o).last("speed_kmh") == Approx(43.2).epsilon(0.01));
+}
+
+TEST_CASE("the filter of a sensor passes slow signals and stops fast ones") {
+  constexpr double h = 0.001;
+  const auto gain = [&](double cutoff, double frequency) {
+    LowPass filter(cutoff, h);
+    double most = 0;
+    for (int i = 0; i < 4000; ++i) {
+      const double out = filter.next(std::sin(2 * kPi * frequency * i * h));
+      if (i > 2000) most = std::max(most, std::abs(out));
+    }
+    return most;
+  };
+  // Four poles: 1 / sqrt(1 + (f / cutoff)^8), with the frequency scale bent a
+  // little by the time step.
+  const auto theory = [&](double cutoff, double f) {
+    return 1 / std::sqrt(1 + std::pow(std::tan(kPi * f * h) / std::tan(kPi * cutoff * h), 8));
+  };
+  CHECK(gain(30, 3) == Approx(1).epsilon(1e-3));
+  CHECK(gain(30, 30) == Approx(std::sqrt(0.5)).epsilon(1e-3));
+  for (double f : {15.0, 25.0, 40.0, 60.0, 120.0}) CHECK(gain(30, f) == Approx(theory(30, f)).epsilon(0.01));
+  CHECK(gain(0, 50) == Approx(1).epsilon(1e-3));     // no filter
+  CHECK(gain(2000, 50) == Approx(1).epsilon(1e-3));  // too fast to matter
+}
+
+TEST_CASE("sensors feel the movement of their own place on the body") {
+  VehicleSpec v = vehicleTemplate("sports_sedan");
+  v.sensors = {{"middle", v.com, 0}, {"nose", v.com + Vec3(2, 0.5, 0.3), 0}, {"seat", v.com + Vec3(0.4, 0.4, 0), 30}};
+  const Scenario s(v, maneuver("speed: 12"), ground("size: {length: 60, width: 10}\nlayers:\n"
+                   "  - {type: bump, x: 8, length: 1, height: 0.06, y: 1, width: 2}\n"), {});
+  const auto run = s.start();
+  const Simulation& sim = run->simulation();
+  const int body = sim.assembly().chassis;
+  const auto velocity = [&](const Vec3& place) {  // of a point `place` from the centre of mass
+    const Pose& p = sim.state().poses[static_cast<size_t>(body)];
+    return (sim.linearVelocity(body) + sim.angularVelocity(body).cross(p.R * place)).z();
+  };
+  double before = velocity(Vec3(2, 0.5, 0.3)), most = 0, error = 0;
+  LowPass filter(30, sim.timeStep());
+  for (int i = 0; i < 1200; ++i) {
+    run->step();
+    const double now = velocity(Vec3(2, 0.5, 0.3));
+    CHECK(sim.sensors()[0] == Approx(sim.acceleration(body).z()).margin(1e-9));
+    error = std::max(error, std::abs(sim.sensors()[1] - (now - before) / sim.timeStep()));
+    most = std::max(most, std::abs(sim.sensors()[1]));
+    const double raw = sim.acceleration(sim.assembly().sensors[2].at).z();
+    CHECK(sim.sensors()[2] == Approx(filter.next(raw)).margin(1e-9));
+    before = now;
+  }
+  CHECK(most > 3);  // m/s^2
+  CHECK(error < 0.01 * most);
+  const Telemetry log(sim, run->driver());
+  REQUIRE(log.find("nose_accel_z_g"));
+  CHECK(log.find("nose_accel_z_g")->measure == log.find("body_accel_z_g")->measure);
 }
 
 TEST_CASE("the surface limits how fast a car can stop") {

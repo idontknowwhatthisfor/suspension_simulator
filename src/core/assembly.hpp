@@ -69,6 +69,13 @@ struct SuspensionMount {
   double driveShare = 0, brakeShare = 0;
 };
 
+// An accelerometer fixed to the body.
+struct SensorMount {
+  std::string name;
+  BodyPoint at;
+  double filter = 0;  // Hz; 0 for none
+};
+
 struct Assembly {
   System system;
   int chassis = 0;
@@ -83,6 +90,7 @@ struct Assembly {
   bool freeVehicle = false;  // the guide lets go once the simulation starts
   // Corners of the body, which can hit the ground.
   std::vector<BodyPoint> bumpers;
+  std::vector<SensorMount> sensors;
 
   // Moves the steering rack of one suspension.
   void setRack(int suspension, double travel, double rate = 0);

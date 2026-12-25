@@ -228,6 +228,12 @@ void MapReader::finish() {
   }
 }
 
+bool isUsableName(const std::string& name) {
+  return !name.empty() && std::all_of(name.begin(), name.end(), [](unsigned char c) {
+    return std::isalnum(c) || c == '_' || c == '-';
+  });
+}
+
 void readHeader(MapReader& map, const std::string& expectedKind) {
   const double version = map.number("version", 1);
   if (version != 1) map.errorAt("version", "only version 1 files are supported");

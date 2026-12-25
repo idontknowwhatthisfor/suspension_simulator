@@ -38,11 +38,13 @@ TireGrip evaluateGrip(const TireSpec& tire, const TireSlip& slip, const TireInpu
 // The slip at the end of the step, given the sliding speed there.
 TireSlip advanceSlip(const TireSpec& tire, const TireSlip& slip, const TireInput& in);
 
-// Largest grip force per unit load at a given load, on a surface of grip 1.
-double peakFriction(const TireSpec& tire, double load);
+// Largest grip force per unit load at a given load, on a surface of grip 1:
+// along the wheel (x) and across it (y).
+Eigen::Vector2d peakFriction(const TireSpec& tire, double load);
 
-// Vertical force of a tire squashed by `depth`, and its stiffness. Beyond 70%
-// of the sidewall the rim takes over and it becomes far stiffer.
+// Vertical force of a tire squashed by `depth`, and its stiffness. Without a
+// measured curve, the rim takes over beyond 70% of the sidewall, and the tire
+// becomes far stiffer.
 double squashForce(const WheelSpec& wheel, double depth, double* stiffness);
 
 }  // namespace susp

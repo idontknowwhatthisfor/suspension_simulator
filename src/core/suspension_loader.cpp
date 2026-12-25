@@ -1,7 +1,6 @@
 #include "core/suspension_loader.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <set>
 
 namespace susp {
@@ -65,10 +64,43 @@ std::vector<TireSpec> tirePresets() {
   return {road, allTerrain, slick};
 }
 
-bool isValidName(const std::string& name) {
-  return !name.empty() && std::all_of(name.begin(), name.end(), [](unsigned char c) {
-    return std::isalnum(c) || c == '_' || c == '-';
-  });
+// A list of number pairs. `fromZero` curves must begin with [0, 0].
+Curve readCurve(MapReader& map, const std::string& key, double xScale, const std::string& shape,
+                bool fromZero = false) {
+  Curve curve;
+  const YAML::Node node = map.child(key);
+  bool ok = node.IsSequence() && node.size() >= 2;
+  if (ok) {
+    for (const auto& row : node) {
+      const auto x = row.IsSequence() && row.size() == 2 ? parseNumber(row[0]) : std::nullopt;
+      const auto y = row.IsSequence() && row.size() == 2 ? parseNumber(row[1]) : std::nullopt;
+      if (!x || !y) {
+        ok = false;
+        break;
+      }
+      curve.x.push_back(*x * xScale);
+      curve.y.push_back(*y);
+    }
+  }
+  if (!ok) {
+    map.errorAt(key, "'" + key + "' must be a list of at least two " + shape + " pairs");
+    return {};
+  }
+  if (fromZero && (curve.x[0] != 0 || curve.y[0] != 0)) {
+    map.errorAt(key, "'" + key + "' must start with [0, 0]");
+    return {};
+  }
+  for (size_t i = 1; i < curve.x.size(); ++i) {
+    if (curve.x[i] <= curve.x[i - 1]) {
+      map.errorAt(key, "the first number of each '" + key + "' pair must increase down the list");
+      return {};
+    }
+    if (curve.y[i] < curve.y[i - 1]) {
+      map.warningAt(key, "force drops as '" + key + "' goes on, which can be unstable");
+      break;
+    }
+  }
+  return curve;
 }
 
 class Loader {
@@ -184,7 +216,7 @@ class Loader {
     for (const auto& item : root.child("points")) {
       const std::string name = item.first.IsScalar() ? item.first.Scalar() : "";
       const int line = lineOf(item.first);
-      if (!isValidName(name)) {
+      if (!isUsableName(name)) {
         diag_.error(doc_.name, line,
                     "points: '" + name + "' is not a usable name (use letters, digits, _ and -)");
         continue;
@@ -209,7 +241,7 @@ class Loader {
     for (const auto& item : root.child("bodies")) {
       const std::string name = item.first.IsScalar() ? item.first.Scalar() : "";
       const int line = lineOf(item.first);
-      if (!isValidName(name) || name == kChassis) {
+      if (!isUsableName(name) || name == kChassis) {
         diag_.error(doc_.name, line,
                     name == kChassis
                         ? "bodies: 'chassis' always exists, so it must not be listed here"
@@ -446,6 +478,16 @@ class Loader {
     }
     force.bumpDamping = map.number("bump_damping", 0, Range::NonNegative);
     force.reboundDamping = map.number("rebound_damping", force.bumpDamping, Range::NonNegative);
+    force.damperLag = map.number("damper_lag", 0, Range::NonNegative) * 1e-3;
+    if (map.has("damper_lag") && !hasDamper) {
+      map.errorAt("damper_lag", "'damper_lag' has no effect without a damper");
+    }
+    if (map.has("quick_damper_curve")) {
+      if (force.damperLag <= 0) {
+        map.errorAt("quick_damper_curve", "'quick_damper_curve' needs a 'damper_lag', the time it lasts, in ms");
+      }
+      force.quickDamperCurve = readCurve(map, "quick_damper_curve", 1.0, "[shortening speed m/s, force N]");
+    }
   }
 
   void readBumpStop(MapReader& map, ForceSpec& force) {
@@ -455,7 +497,12 @@ class Loader {
     force.bodyA = force.from.body;
     force.bodyB = force.to.body;
     const auto length = checkSpan(map, force.from, force.to);
-    force.stiffness = map.requireNumber("stiffness", "N/m", Range::Positive);
+    if (map.has("curve")) {
+      if (map.has("stiffness")) map.errorAt("stiffness", "give either 'stiffness' or 'curve', not both");
+      force.stopCurve = readCurve(map, "curve", kMm, "[mm past the limit, force N]", true);
+    } else {
+      force.stiffness = map.requireNumber("stiffness", "N/m", Range::Positive);
+    }
     force.damping = map.number("damping", 0, Range::NonNegative);
     if (map.has("min_length")) force.minLength = map.number("min_length", 1, Range::Positive) * kMm;
     if (map.has("max_length")) force.maxLength = map.number("max_length", 1, Range::Positive) * kMm;
@@ -469,39 +516,6 @@ class Loader {
       map.warningAt("type", "the stop is already pressing at the design position (length " +
                                 std::to_string(static_cast<int>(std::lround(*length / kMm))) + " mm)");
     }
-  }
-
-  Curve readCurve(MapReader& map, const std::string& key, double xScale, const std::string& shape) {
-    Curve curve;
-    const YAML::Node node = map.child(key);
-    bool ok = node.IsSequence() && node.size() >= 2;
-    if (ok) {
-      for (const auto& row : node) {
-        const auto x = row.IsSequence() && row.size() == 2 ? parseNumber(row[0]) : std::nullopt;
-        const auto y = row.IsSequence() && row.size() == 2 ? parseNumber(row[1]) : std::nullopt;
-        if (!x || !y) {
-          ok = false;
-          break;
-        }
-        curve.x.push_back(*x * xScale);
-        curve.y.push_back(*y);
-      }
-    }
-    if (!ok) {
-      map.errorAt(key, "'" + key + "' must be a list of at least two " + shape + " pairs");
-      return {};
-    }
-    for (size_t i = 1; i < curve.x.size(); ++i) {
-      if (curve.x[i] <= curve.x[i - 1]) {
-        map.errorAt(key, "the first number of each '" + key + "' pair must increase down the list");
-        return {};
-      }
-      if (curve.y[i] < curve.y[i - 1]) {
-        map.warningAt(key, "force drops as '" + key + "' goes on, which can be unstable");
-        break;
-      }
-    }
-    return curve;
   }
 
   void readWheel(MapReader& root) {
@@ -552,7 +566,7 @@ class Loader {
   // ---- checks ---------------------------------------------------------------
 
   bool checkName(MapReader& map, const std::string& name) {
-    if (!isValidName(name)) {
+    if (!isUsableName(name)) {
       if (map.has("name")) {
         map.errorAt("name", "'" + name + "' is not a usable name (use letters, digits, _ and -)");
       }
@@ -648,8 +662,13 @@ TireSpec readTire(const YAML::Node& node, const std::string& file, Diagnostics& 
   if (!map.valid()) return {};
   TireSpec t = preset(map.text("preset", "road_default"), map.lineOfKey("preset"));
   t.stiffness = map.number("stiffness", t.stiffness, Range::Positive);
+  if (map.has("load_curve")) {
+    if (map.has("stiffness")) map.errorAt("stiffness", "give either 'stiffness' or 'load_curve', not both");
+    t.loadCurve = readCurve(map, "load_curve", kMm, "[squash mm, load N]", true);
+  }
   t.damping = map.number("damping", t.damping, Range::NonNegative);
   t.friction = map.number("friction", t.friction, Range::NonNegative);
+  if (map.has("side_friction")) t.sideFriction = map.number("side_friction", 0, Range::NonNegative);
   t.nominalLoad = map.number("nominal_load", t.nominalLoad, Range::Positive);
   t.loadSensitivity = map.number("load_sensitivity", t.loadSensitivity, Range::NonNegative);
   t.corneringStiffness = map.number("cornering_stiffness", t.corneringStiffness, Range::Positive);

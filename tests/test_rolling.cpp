@@ -107,6 +107,7 @@ TEST_CASE("a rig rolls over every kind of layer") {
   const Case cases[] = {
       {"iso8608", "  - {type: iso8608, class: D, seed: 1}\n", 15, 1.2},
       {"bump", "  - {type: bump, x: 10, length: 0.6, height: 0.07}\n", 8, 1.5},
+      {"half-round", "  - {type: half_round, x: 10, radius: 0.06}\n", 6, 1.5},
       {"step up", "  - {type: step, x: 10, height: 0.08}\n", 6, 1.5},
       {"step down", "  - {type: step, x: 10, height: -0.15}\n", 6, 1.3},
       {"slope", "  - {type: slope, x: 10, length: 10, angle: 12}\n", 8, 1.1},

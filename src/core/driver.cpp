@@ -21,12 +21,27 @@ Driver::Driver(const VehicleSpec& vehicle, const ManeuverSpec& maneuver)
   wheelbase_ = front - rear;
 }
 
+// Full torque up to the speed where power runs out.
+double Driver::engineTorque(const Simulation& s) const {
+  double spin = 0;
+  for (const auto& axle : s.assembly().suspensions) {
+    for (int w : axle.wheels) {
+      spin += axle.driveShare * std::abs(s.wheelSpin(w)) / static_cast<double>(axle.wheels.size());
+    }
+  }
+  return std::min(vehicle_.maxDriveTorque, vehicle_.maxPower / std::max(spin, 1.0));
+}
+
 void Driver::holdSpeed(const Simulation& s, double speed) {
-  const double error = maneuver_.speed - speed;
+  const auto& plan = maneuver_.speedPlan;
+  const double time = s.state().time;
+  const double error = (plan ? plan->at(time) : maneuver_.speed) - speed;
   speedError_ = std::clamp(speedError_ + error * s.timeStep(), -3.0, 3.0);
-  const double wanted = std::clamp(1.5 * error + 0.6 * speedError_, -7.0, 5.0);  // m/s^2
+  const double wanted =
+      std::clamp((plan ? plan->slopeAt(time) : 0) + 1.5 * error + 0.6 * speedError_, -7.0, 5.0);  // m/s^2
   const double torque = totalMass_ * wanted * wheelRadius_;
-  input_.throttle = vehicle_.maxDriveTorque > 0 ? std::clamp(torque / vehicle_.maxDriveTorque, 0.0, 1.0) : 0;
+  const double available = engineTorque(s);
+  input_.throttle = available > 0 ? std::clamp(torque / available, 0.0, 1.0) : 0;
   // Small corrections are left to rolling resistance instead of the brakes.
   input_.brake = vehicle_.maxBrakeTorque > 0 && wanted < -0.3
                      ? std::clamp(-torque / vehicle_.maxBrakeTorque, 0.0, 1.0)
@@ -68,16 +83,7 @@ void Driver::drive(Simulation& s, const std::optional<DriverInput>& manual) {
     }
   }
 
-  // Engine: full torque up to the speed where power runs out.
-  double spin = 0;
-  for (size_t k = 0; k < a.suspensions.size(); ++k) {
-    const auto& wheels = a.suspensions[k].wheels;
-    for (int w : wheels) {
-      spin += a.suspensions[k].driveShare * std::abs(s.wheelSpin(w)) / static_cast<double>(wheels.size());
-    }
-  }
-  const double engine =
-      input_.throttle * std::min(vehicle_.maxDriveTorque, vehicle_.maxPower / std::max(spin, 1.0));
+  const double engine = input_.throttle * engineTorque(s);
   for (size_t k = 0; k < a.suspensions.size(); ++k) {
     const SuspensionMount& axle = a.suspensions[k];
     // An open differential gives both wheels of an axle the same torque.

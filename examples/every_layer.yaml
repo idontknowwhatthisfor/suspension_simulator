@@ -11,6 +11,7 @@ default_surface: {friction: 0.8}
 layers:
   - {type: iso8608, class: B, seed: 3}
   - {type: bump, x: 15, length: 0.6, height: 0.06}
+  - {type: half_round, x: 20, radius: 0.05}
   - {type: step, x: 25, height: 0.05}
   - {type: step, x: 32, height: -0.05}
   - {type: slope, x: 38, length: 10, angle: 8}

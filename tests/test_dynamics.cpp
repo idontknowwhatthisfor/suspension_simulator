@@ -198,6 +198,58 @@ TEST_CASE("a mass on a spring and damper follows the textbook solution") {
   CHECK(errors[1] / errors[2] == Approx(4).margin(0.4));
 }
 
+TEST_CASE("a damper with a lag starts on its quick curve and settles onto the normal one") {
+  ForceMount m;
+  m.spec.type = ForceType::SpringDamper;
+  m.spec.damperCurve = {{-1, 0, 1}, {-9000, 0, 5000}};  // against shortening speed
+  m.spec.quickDamperCurve = {{-1, 0, 1}, {-3000, 0, 4000}};
+  m.spec.damperLag = 0.04;
+  // Lengthening at 0.5 m/s, when it is used to standing still, to that speed,
+  // and to part of it.
+  CHECK(evaluatePush(m, 0.5, 0.5, 0).force == Approx(-1500));
+  CHECK(evaluatePush(m, 0.5, 0.5, 0.5).force == Approx(-4500));
+  CHECK(evaluatePush(m, 0.5, 0.5, 0.2).force == Approx(-1800 - 900));
+  CHECK(evaluatePush(m, 0.5, -0.5, -0.5).force == Approx(2500));
+
+  for (double speed : {-1.0, -0.2, 0.2, 1.0}) {
+    for (double settled : {-2.0, -0.5, 0.0, 0.1, 0.5, 2.0}) {
+      INFO("moving at " << speed << " m/s, used to " << settled);
+      const PushLaw law = evaluatePush(m, 0.5, speed, settled);
+      CHECK(law.force * speed < 0);  // whatever it did before, it resists
+      constexpr double e = 1e-6;
+      const double slope = (evaluatePush(m, 0.5, speed + e, settled).force -
+                            evaluatePush(m, 0.5, speed - e, settled).force) / (2 * e);
+      CHECK(law.perSpeed == Approx(slope).epsilon(1e-6));
+    }
+  }
+
+  // At a steady speed it covers 63% of the difference within its lag.
+  Assembly a = emptyModel();
+  a.forces.push_back(m);
+  std::vector<double> settled{0};
+  const std::vector<ForceOutput> moving{{0.5, 0.5, 0}};
+  for (int i = 0; i < 40; ++i) followSpeed(a, moving, 0.001, settled);
+  CHECK(settled[0] == Approx(0.5 * (1 - std::exp(-1))));
+}
+
+TEST_CASE("stops can follow a measured curve at both ends of the travel") {
+  ForceMount m;
+  m.spec.type = ForceType::BumpStop;
+  m.spec.minLength = 0.3;
+  m.spec.maxLength = 0.5;
+  m.spec.stopCurve = {{0, 0.01, 0.02}, {0, 1000, 4000}};
+  CHECK(evaluatePush(m, 0.4, 1, 0).force == 0);
+  CHECK(evaluatePush(m, 0.285, 0, 0).force == Approx(2500));
+  CHECK(evaluatePush(m, 0.515, 0, 0).force == Approx(-2500));
+  CHECK(evaluatePush(m, 0.285, 0, 0).perLength == Approx(-300000));
+  CHECK(evaluatePush(m, 0.515, 0, 0).perLength == Approx(-300000));
+  // Damping adds to the push going in, and can only reduce it to zero coming out.
+  m.spec.damping = 5000;
+  CHECK(evaluatePush(m, 0.285, -0.1, 0).force == Approx(3000));
+  CHECK(evaluatePush(m, 0.515, 0.1, 0).force == Approx(-3000));
+  CHECK(evaluatePush(m, 0.285, 1, 0).force == 0);
+}
+
 TEST_CASE("a spinning wheel on an arm turns sideways instead of falling") {
   // A gyroscope with its axle level precesses at m g L / (I spin).
   const double m = 20, arm = 0.3, spinInertia = 1.0, spin = 150;
@@ -521,7 +573,7 @@ TEST_CASE("linearised forces agree with finite differences") {
     StepEquations e;
     e.begin(a.system, {}, at, rest, Vec3::Zero(), h, StepEquations::Purpose::Balance);
     const MatX mass = e.matrix();
-    applyForceElements(a, at, e, outputs);
+    applyForceElements(a, at, std::vector<double>(a.forces.size()), e, outputs);
     return std::pair<VecX, MatX>(e.rhs() / h, (mass - e.matrix()) / (h * h));
   };
   const MatX analytic = build(poses).second;

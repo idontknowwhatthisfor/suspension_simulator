@@ -41,6 +41,7 @@ in brackets are optional.
 |---|---|---|
 | `iso8608` | `class`, [`seed`, `x`, `length`] | Random road surface, from class A (very good) to H (very poor) |
 | `bump` | `x`, `length`, `height`, [`y`, `width`] | Smooth hump across the road, or part of it |
+| `half_round` | `x`, `radius`, [`y`, `width`] | Half a cylinder across the road, a standard test obstacle |
 | `step` | `x`, `height`, [`ramp`] | Kerb. A negative height is a drop. It rises over `ramp` (0.02) |
 | `slope` | `x`, `length`, `angle` | Hill. The ground stays at the height it reaches |
 | `sine` | `x`, `length`, `amplitude`, `wavelength`, [`side_phase`] | Regular waves. `side_phase: 180` puts the left and right wheels exactly out of step |

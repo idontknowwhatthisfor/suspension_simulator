@@ -21,6 +21,13 @@ struct AxleSpec {
   double brakeShare = 0;  // of the braking torque
 };
 
+// An accelerometer fixed to the body.
+struct SensorSpec {
+  std::string name;        // "driver_seat"
+  Vec3 at = Vec3::Zero();  // m
+  double filter = 0;       // Hz of its low-pass filter; 0 for none
+};
+
 struct VehicleSpec {
   std::string file;
   std::string name;
@@ -36,6 +43,7 @@ struct VehicleSpec {
   Vec3 bodySize = Vec3::Zero();  // m: length, width, height
   double bodyFront = 0;          // m, x of the front bumper
   double clearance = 0;          // m between the body and the ground
+  std::vector<SensorSpec> sensors;
 };
 
 // Straight lines between (time, value) points; steady before and after.
@@ -43,12 +51,14 @@ struct Schedule {
   Curve points;  // time (s) -> value
   std::optional<double> constant;
   double at(double time) const;
+  double slopeAt(double time) const;  // change per second
 };
 
 struct ManeuverSpec {
   std::string file;
   std::string name;
   double speed = 0;     // m/s at the start
+  std::optional<Schedule> speedPlan;  // m/s to keep to over time, instead of the starting speed
   double duration = 0;  // s; 0 to pick one that suits the terrain
   // Missing throttle and brake: hold the starting speed. Missing steer: keep
   // to the middle of the road.

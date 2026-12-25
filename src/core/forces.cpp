@@ -1,10 +1,20 @@
 #include "core/forces.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace susp {
 
 namespace {
 
-PushLaw springDamperPush(const ForceMount& m, double length, double speed) {
+// A damper's push at a shortening speed, and its slope.
+std::pair<double, double> damperPush(const ForceSpec& s, double shortening) {
+  if (!s.damperCurve.empty()) return {s.damperCurve.value(shortening), s.damperCurve.slope(shortening)};
+  const double c = shortening > 0 ? s.bumpDamping : s.reboundDamping;
+  return {c * shortening, c};
+}
+
+PushLaw springDamperPush(const ForceMount& m, double length, double speed, double settled) {
   const ForceSpec& s = m.spec;
   PushLaw law;
   const bool curved = !s.springCurve.empty();
@@ -18,40 +28,64 @@ PushLaw springDamperPush(const ForceMount& m, double length, double speed) {
       law.perLength = curved ? -s.springCurve.slope(compression) : -s.stiffness;
     }
   }
-  const double shortening = -speed;
-  if (!s.damperCurve.empty()) {
-    law.force += s.damperCurve.value(shortening);
-    law.perSpeed = -s.damperCurve.slope(shortening);
-  } else {
-    const double c = shortening > 0 ? s.bumpDamping : s.reboundDamping;
-    law.force += c * shortening;
-    law.perSpeed = -c;
+  if (s.damperLag <= 0) {
+    const auto [push, slope] = damperPush(s, -speed);
+    law.force += push;
+    law.perSpeed = -slope;
+    return law;
+  }
+  // The part of the speed the damper is used to follows the normal curve, and
+  // the rest the quick one. That part is never more than the whole, nor the
+  // other way, so the damper always resists.
+  const double used = speed > 0 ? std::clamp(settled, 0.0, speed) : std::clamp(settled, speed, 0.0);
+  const auto [push, slope] = damperPush(s, -used);
+  law.force += push;
+  if (used == speed) {
+    law.perSpeed = -slope;
+  } else if (!s.quickDamperCurve.empty()) {
+    law.force += s.quickDamperCurve.value(-speed) - s.quickDamperCurve.value(-used);
+    law.perSpeed = -s.quickDamperCurve.slope(-speed);
   }
   return law;
 }
 
 PushLaw bumpStopPush(const ForceMount& m, double length, double speed) {
   const ForceSpec& s = m.spec;
-  PushLaw law;
-  if (s.minLength && length < *s.minLength) {
-    const double push = s.stiffness * (*s.minLength - length) - s.damping * speed;
-    if (push > 0) law = {push, -s.stiffness, -s.damping};
-  } else if (s.maxLength && length > *s.maxLength) {
-    const double pull = s.stiffness * (length - *s.maxLength) + s.damping * speed;
-    if (pull > 0) law = {-pull, -s.stiffness, -s.damping};
+  const auto press = [&](double depth, double pressing) {  // and how fast that grows
+    const bool curved = !s.stopCurve.empty();
+    PushLaw law;
+    law.force = (curved ? s.stopCurve.value(depth) : s.stiffness * depth) + s.damping * pressing;
+    law.perLength = -(curved ? s.stopCurve.slope(depth) : s.stiffness);
+    law.perSpeed = -s.damping;
+    return law.force > 0 ? law : PushLaw{};
+  };
+  if (s.minLength && length < *s.minLength) return press(*s.minLength - length, -speed);
+  if (s.maxLength && length > *s.maxLength) {
+    PushLaw law = press(length - *s.maxLength, speed);
+    law.force = -law.force;
+    return law;
   }
-  return law;
+  return {};
 }
 
 }  // namespace
 
-PushLaw evaluatePush(const ForceMount& mount, double length, double speed) {
+PushLaw evaluatePush(const ForceMount& mount, double length, double speed, double settled) {
   return mount.spec.type == ForceType::BumpStop ? bumpStopPush(mount, length, speed)
-                                                : springDamperPush(mount, length, speed);
+                                                : springDamperPush(mount, length, speed, settled);
+}
+
+void followSpeed(const Assembly& assembly, const std::vector<ForceOutput>& outputs, double timeStep,
+                 std::vector<double>& settled) {
+  for (size_t i = 0; i < settled.size(); ++i) {
+    const double lag = assembly.forces[i].spec.damperLag;
+    if (lag > 0) settled[i] += (outputs[i].speed - settled[i]) * -std::expm1(-timeStep / lag);
+  }
 }
 
 void applyForceElements(const Assembly& assembly, const std::vector<Pose>& poses,
-                        StepEquations& equations, std::vector<ForceOutput>& outputs) {
+                        const std::vector<double>& settled, StepEquations& equations,
+                        std::vector<ForceOutput>& outputs) {
   static const Pose ground;
   const auto pose = [&](int body) -> const Pose& {
     return body == kGround ? ground : poses[static_cast<size_t>(body)];
@@ -71,7 +105,7 @@ void applyForceElements(const Assembly& assembly, const std::vector<Pose>& poses
         const Vec3 n = gap / length;
         const double speed =
             n.dot(equations.pointVelocity(m.b.body, pb) - equations.pointVelocity(m.a.body, pa));
-        const PushLaw law = evaluatePush(m, length, speed);
+        const PushLaw law = evaluatePush(m, length, speed, settled[i]);
         out = {length, speed, law.force};
         if (law.force == 0 && law.perLength == 0 && law.perSpeed == 0) break;
         const Mat3 along = n * n.transpose();

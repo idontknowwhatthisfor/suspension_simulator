@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "core/assembly.hpp"
+#include "core/filter.hpp"
 #include "core/forces.hpp"
 #include "core/ground.hpp"
 #include "core/step_equations.hpp"
@@ -24,6 +25,7 @@ struct SimulationState {
   std::vector<double> wheelAngle;  // rad each wheel has rolled
   std::vector<TireSlip> slip;      // of each tire
   std::vector<double> brakeTwist;  // rad each brake disc has wound up while gripped
+  std::vector<double> settledSpeed;  // m/s that each damper with a lag has got used to
 };
 
 // What a wheel is doing, updated by every step.
@@ -80,8 +82,12 @@ class Simulation {
   const std::vector<WheelOutput>& wheels() const { return wheels_; }
   const std::vector<ForceOutput>& forces() const { return forces_; }
   double jointError() const { return jointError_; }  // m or rad, after the last step
-  // Acceleration of a body's centre of mass over the last step, m/s^2.
+  // Acceleration of a body's centre of mass, or of a point on it, over the last
+  // step, m/s^2.
   Vec3 acceleration(int body) const;
+  Vec3 acceleration(const BodyPoint& point) const;
+  // Vertical acceleration at each of the model's sensors, after its filter, m/s^2.
+  const std::vector<double>& sensors() const { return sensors_; }
 
   // N with which the ground pushes on the body itself; 0 unless it scrapes.
   double bodyContact() const { return bodyContact_; }
@@ -125,6 +131,8 @@ class Simulation {
   VecX jointForces_;  // N or N m carried by each joint equation
   double jointError_ = 0, bodyContact_ = 0;
   std::vector<double> racks_;
+  std::vector<LowPass> sensorFilters_;
+  std::vector<double> sensors_;
 
   // Work space, kept between steps to avoid allocating.
   StepEquations equations_;

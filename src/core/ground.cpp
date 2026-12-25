@@ -8,6 +8,10 @@ namespace {
 constexpr double kSpokeStep = 2.5 * kDeg;
 constexpr int kSpokesEachSide = 42;         // up to 105 degrees from straight down
 constexpr double kSlices[3] = {-0.35, 0.0, 0.35};  // of the wheel's width
+// Distance over which the belt's dent fades to 37%, as a share of the radius.
+// From the measured footprint of a P235/55R19 tire: 172 mm long when squashed
+// 24.3 mm (Lee and Taheri, Proc. IMechE Part D 233(1), 2019, figures 23 and 24).
+constexpr double kBeltReach = 0.17;
 constexpr int kDepths = 400;
 }  // namespace
 
@@ -18,6 +22,7 @@ std::optional<double> FlatGround::raycast(const Vec3& from, const Vec3& directio
 }
 
 WheelProbe::WheelProbe(double radius, double width) : radius_(radius), width_(width) {
+  static_assert(std::tuple_size_v<Dents> == 2 * kSpokesEachSide + 1);
   for (int i = -kSpokesEachSide; i <= kSpokesEachSide; ++i) {
     cos_.push_back(std::cos(i * kSpokeStep));
     sin_.push_back(std::sin(i * kSpokeStep));
@@ -29,13 +34,31 @@ WheelProbe::WheelProbe(double radius, double width) : radius_(radius), width_(wi
     // Closely spaced near zero, where the push changes most sharply.
     const double part = static_cast<double>(k) / (kDepths - 1);
     const double depth = 0.95 * radius_ * part * part, height = radius_ - depth;
-    double push = 0;
-    for (double c : cos_) {
-      if (c > 1e-3 && height / c < radius_) push += (radius_ - height / c) * c;
+    Dents dents{};
+    for (size_t i = 0; i < dents.size(); ++i) {
+      if (cos_[i] > 1e-3) dents[i] = std::max(0.0, radius_ - height / cos_[i]);
     }
+    drawIn(dents);
+    double push = 0;
+    for (size_t i = 0; i < dents.size(); ++i) push += dents[i] * cos_[i];
     depths_.push_back(depth);
     push_.push_back(push);
   }
+}
+
+// A belt under tension on a springy sidewall returns to its round shape
+// exponentially on either side of a dent.
+void WheelProbe::drawIn(Dents& dents) const {
+  static const double fade = std::exp(-kSpokeStep / kBeltReach);
+  for (size_t i = 1; i < dents.size(); ++i) dents[i] = std::max(dents[i], fade * dents[i - 1]);
+  for (size_t i = dents.size() - 1; i > 0; --i) dents[i - 1] = std::max(dents[i - 1], fade * dents[i]);
+}
+
+// The belt lifts off where the ground falls away from it more steeply than the
+// belt itself recovers.
+double WheelProbe::footprint(double depth) const {
+  const double reach = kBeltReach * radius_;
+  return 2 * (std::sqrt(reach * reach + 2 * radius_ * depth) - reach);
 }
 
 double WheelProbe::depthFromPush(double push) const {
@@ -57,23 +80,28 @@ WheelContact WheelProbe::find(const Ground& ground, const Vec3& center, const Ve
   for (double share : kSlices) {
     const double offset = share * width_;
     const Vec3 middle = center + offset * axle;
-    double alongUp = 0, alongForward = 0, deepest = 0;
+    Dents dents{};
+    double deepest = 0;
     Vec3 deepestPoint = Vec3::Zero();
-    for (size_t i = 0; i < cos_.size(); ++i) {
+    for (size_t i = 0; i < dents.size(); ++i) {
       const Vec3 spoke = sin_[i] * forward - cos_[i] * up;
       const std::optional<double> distance = ground.raycast(middle, spoke, radius_);
       if (!distance) continue;
-      const double squash = radius_ - *distance;
-      alongUp += squash * cos_[i];
-      alongForward -= squash * sin_[i];
-      if (squash > deepest) {
-        deepest = squash;
+      dents[i] = radius_ - *distance;
+      if (dents[i] > deepest) {
+        deepest = dents[i];
         deepestPoint = middle + *distance * spoke;
       }
     }
     span += offset * offset;
+    if (deepest <= 0) continue;
+    drawIn(dents);
+    double alongUp = 0, alongForward = 0;
+    for (size_t i = 0; i < dents.size(); ++i) {
+      alongUp += dents[i] * cos_[i];
+      alongForward -= dents[i] * sin_[i];
+    }
     const double size = std::hypot(alongUp, alongForward);
-    if (size <= 0) continue;
     const double depth = depthFromPush(size);
     const Vec3 direction = (alongUp * up + alongForward * forward) / size;
     total += depth;

@@ -337,6 +337,9 @@ Assembly buildVehicle(const VehicleSpec& spec) {
       }
     }
   }
+  for (const auto& s : spec.sensors) {
+    assembly.sensors.push_back({s.name, {assembly.chassis, s.at - spec.com}, s.filter});
+  }
   return assembly;
 }
 

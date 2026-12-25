@@ -198,6 +198,35 @@ TEST_CASE("tire settings start from a preset") {
   CHECK(s.wheel.tire.corneringStiffness == 26);  // kept from the preset
 }
 
+TEST_CASE("measured dampers, stops and tires are read") {
+  const std::string base = templateText("suspension", "double_wishbone");
+  const std::string damping = "bump_damping: 4000, rebound_damping: 7000", stop = "stiffness: 800000, damping: 2000";
+  std::string text = edited(base, damping,
+                            "damper_curve: [[-1, -9000], [0, 0], [1, 5000]], damper_lag: 40,\n"
+                            "     quick_damper_curve: [[-1, -3000], [0, 0], [1, 4000]]");
+  text = edited(text, stop, "curve: [[0, 0], [10, 1000], [20, 4000]]");
+  text = edited(text, "tire: road_default", "tire: {load_curve: [[0, 0], [20, 4000], [50, 12000]], side_friction: 0.8}");
+  const auto s = suspension(text);
+  CHECK(s.forces[0].damperLag == Approx(0.04));
+  CHECK(s.forces[0].quickDamperCurve.value(-0.5) == Approx(-1500));
+  CHECK(s.forces[1].stopCurve.value(0.015) == Approx(2500));
+  CHECK(s.wheel.tire.loadCurve.value(0.035) == Approx(8000));
+  CHECK(s.wheel.tire.sideFriction == 0.8);
+  CHECK(s.wheel.tire.friction == 1.0);
+
+  const auto complaint = [&](const std::string& from, const std::string& to) {
+    return problemsIn("suspension", edited(base, from, to)).toString();
+  };
+  CHECK_THAT(complaint(damping, damping + ", quick_damper_curve: [[0, 0], [1, 4000]]"),
+             ContainsSubstring("'quick_damper_curve' needs a 'damper_lag'"));
+  CHECK_THAT(complaint(", " + damping, ", damper_lag: 40"), ContainsSubstring("'damper_lag' has no effect without a damper"));
+  CHECK_THAT(complaint(stop, stop + ", curve: [[0, 0], [10, 1000]]"),
+             ContainsSubstring("give either 'stiffness' or 'curve', not both"));
+  CHECK_THAT(complaint(stop, "curve: [[0, 500], [10, 1000]]"), ContainsSubstring("'curve' must start with [0, 0]"));
+  CHECK_THAT(complaint("tire: road_default", "tire: {stiffness: 1e5, load_curve: [[0, 0], [9, 900]]}"),
+             ContainsSubstring("give either 'stiffness' or 'load_curve', not both"));
+}
+
 TEST_CASE("curves are read and interpolated") {
   const std::string base = templateText("suspension", "double_wishbone");
   const auto s = suspension(edited(base, "stiffness: 90000, ",
@@ -239,6 +268,8 @@ TEST_CASE("broken terrain files are explained, with the right line") {
       {"missing image", "type: bump, x: 30, length: 0.5, height: 0.08",
        "type: heightmap, file: nope.png, x: 60, max_height: 0.3", "nope.png", "cannot find 'nope.png'"},
       {"edge too wide", "depth: 0.07", "depth: 0.07, edge: 0.4", "edge: 0.4", "'edge' cannot be more"},
+      {"flat half-round", "type: bump, x: 30, length: 0.5, height: 0.08", "type: half_round, x: 30, radius: 0",
+       "radius: 0", "'radius' must be greater than zero"},
       {"unknown key", "width: 10}", "wdith: 10}", "wdith", "unknown key 'wdith' (did you mean 'width'?)"},
   };
   for (const auto& c : cases) checkBroken("terrain", base, c);

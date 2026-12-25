@@ -6,8 +6,8 @@ namespace susp {
 
 namespace {
 
-const std::vector<std::string> kLayerTypes{"iso8608", "bump",  "step",      "slope",   "sine",
-                                           "pothole", "ditch", "heightmap", "profile", "mesh"};
+const std::vector<std::string> kLayerTypes{"iso8608", "bump",  "half_round", "step",    "slope", "sine",
+                                           "pothole", "ditch", "heightmap",  "profile", "mesh"};
 
 class Loader {
  public:
@@ -60,6 +60,7 @@ class Loader {
       layer.line = map.line();
       if (type == "iso8608") layer.shape = readRoughness(map);
       else if (type == "bump") layer.shape = readBump(map);
+      else if (type == "half_round") layer.shape = readHalfRound(map);
       else if (type == "step") layer.shape = readStep(map);
       else if (type == "slope") layer.shape = readSlope(map);
       else if (type == "sine") layer.shape = readSine(map);
@@ -111,6 +112,14 @@ class Loader {
     s.x = readX(map);
     s.length = map.requireNumber("length", "m", Range::Positive);
     s.height = map.requireNumber("height", "m");
+    s.y = map.number("y", 0);
+    s.width = map.number("width", 0, Range::Positive);
+    return s;
+  }
+  HalfRoundLayer readHalfRound(MapReader& map) {
+    HalfRoundLayer s;
+    s.x = readX(map);
+    s.radius = map.requireNumber("radius", "m, which is also its height", Range::Positive);
     s.y = map.number("y", 0);
     s.width = map.number("width", 0, Range::Positive);
     return s;
