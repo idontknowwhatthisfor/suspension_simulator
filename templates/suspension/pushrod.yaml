@@ -1,0 +1,60 @@
+# Double wishbones working an inboard spring through a pushrod and rocker. Racing cars.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the double_wishbone template for an explanation of each section.
+
+version: 1
+kind: suspension
+name: front_pushrod
+mirror: true
+
+points:
+  lca_front:     [ 160, 250, 130]
+  lca_rear:      [-160, 250, 130]
+  lca_ball:      [   5, 720, 125]
+  uca_front:     [ 140, 280, 290]
+  uca_rear:      [-150, 280, 280]
+  uca_ball:      [ -10, 690, 320]
+  tie_inner:     [ 100, 260, 172]
+  tie_outer:     [  95, 700, 175]
+  pushrod_low:   [   0, 660, 145]
+  pushrod_top:   [   0, 300, 480]
+  rocker_front:  [  30, 250, 430]   # the rocker turns about this fore-aft line
+  rocker_rear:   [ -30, 250, 430]
+  spring_rocker: [   0, 235, 495]
+  spring_chassis: [  0,  40, 480]
+  wheel_center:  [   0, 760, 230]
+
+bodies:
+  lower_arm: {mass: 2.0, com: [0, 480, 128], inertia: [0.03, 0.02, 0.045]}
+  upright:   {mass: 5.0, com: [0, 720, 225], inertia: [0.05, 0.04, 0.04]}
+  rocker:    {mass: 0.6, com: [0, 260, 465], inertia: [0.0008, 0.0006, 0.0006]}
+
+joints:
+  - {type: revolute,  bodies: [chassis, lower_arm], axis: [lca_front, lca_rear]}
+  - {type: spherical, bodies: [lower_arm, upright], at: lca_ball}
+  - {type: link, from: chassis.uca_front, to: upright.uca_ball}
+  - {type: link, from: chassis.uca_rear,  to: upright.uca_ball}
+  - {type: link, name: tie_rod, from: chassis.tie_inner, to: upright.tie_outer, steer: true}
+  - {type: revolute,  bodies: [chassis, rocker], axis: [rocker_front, rocker_rear]}
+  - {type: link, name: pushrod, from: lower_arm.pushrod_low, to: rocker.pushrod_top}
+
+forces:
+  - {type: spring_damper, name: coilover, from: chassis.spring_chassis, to: rocker.spring_rocker,
+     stiffness: 90000, free_length: 212, bump_damping: 3500, rebound_damping: 5500}
+  - {type: bump_stop, from: chassis.spring_chassis, to: rocker.spring_rocker,
+     min_length: 170, max_length: 221, stiffness: 500000, damping: 3000}
+
+wheel:
+  body: upright
+  center: wheel_center
+  radius: 230
+  width: 200
+  mass: 9
+  spin_inertia: 0.28
+  camber: -2.0
+  toe: -0.1
+  tire: race_slick
+
+rig:
+  sprung_mass: 70

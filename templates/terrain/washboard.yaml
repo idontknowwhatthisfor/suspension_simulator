@@ -1,0 +1,18 @@
+# Regular ripples in three sizes, for finding speeds where the suspension resonates.
+#
+# Axes: x forward, y left, z up. All lengths in metres.
+# See the rough_road template for the features you can add.
+#
+# Each wheel is shaken at speed / wavelength times per second: 10 m/s over 1 m
+# ripples is 10 Hz.
+
+version: 1
+kind: terrain
+name: washboard
+size: {length: 200, width: 10}
+default_surface: {friction: 0.7}
+
+layers:
+  - {type: sine, x: 20, length: 40, amplitude: 0.025, wavelength: 8}
+  - {type: sine, x: 80, length: 30, amplitude: 0.015, wavelength: 2}
+  - {type: sine, x: 130, length: 30, amplitude: 0.008, wavelength: 0.8}

@@ -1,0 +1,134 @@
+// What a suspension file says, after checking and conversion to SI units.
+// See docs/suspension-format.md for the file format itself.
+#pragma once
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "core/curve.hpp"
+#include "core/math.hpp"
+
+namespace susp {
+
+inline const std::string kChassis = "chassis";
+
+// "lower_arm.spring_low": a named point, considered as part of a body.
+struct PointRef {
+  std::string body;
+  std::string point;
+};
+
+struct BodySpec {
+  std::string name;
+  double mass = 0;                 // kg
+  Vec3 com = Vec3::Zero();         // m, at design position
+  Mat3 inertia = Mat3::Identity(); // kg m^2 about the centre of mass
+  bool shared = false;             // one body spanning both sides, e.g. a solid axle
+  int line = 0;
+};
+
+enum class JointType { Spherical, Revolute, Slider, Cylindrical, Fixed, Link, Bushing };
+
+struct BushingSpec {
+  double radial = 0;       // N/m, across the axis
+  double axial = 0;        // N/m, along the axis
+  double twist = 0;        // N m/rad, about the axis
+  double tilt = 0;         // N m/rad, across the axis
+  double dampingTime = 0;  // s; damping = dampingTime * stiffness
+};
+
+struct JointSpec {
+  JointType type = JointType::Spherical;
+  std::string name;
+  bool mirror = true;
+  int line = 0;
+
+  std::string bodyA, bodyB;      // every type; for links, taken from from/to
+  std::string at;                // spherical, fixed, bushing
+  std::string axisFrom, axisTo;  // revolute, slider, cylindrical, bushing
+  PointRef from, to;             // link
+  bool steer = false;            // link whose 'from' end is moved by the steering rack
+  Vec3 steerDirection = Vec3::UnitY();
+  BushingSpec bushing;
+};
+
+enum class ForceType { SpringDamper, BumpStop, AntiRollBar, TorsionSpring };
+
+struct ForceSpec {
+  ForceType type = ForceType::SpringDamper;
+  std::string name;
+  bool mirror = true;
+  int line = 0;
+
+  PointRef from, to;             // spring_damper, bump_stop
+  std::string bodyA, bodyB;      // every type
+  std::string axisFrom, axisTo;  // torsion_spring
+  PointRef at;                   // anti_roll_bar
+
+  double stiffness = 0;               // N/m, or N m/rad for torsion_spring
+  double damping = 0;                 // N s/m or N m s/rad (bump_stop, torsion_spring)
+  std::optional<double> freeLength;   // m
+  std::optional<double> preload;      // N (or N m) at design position
+  Curve springCurve;                  // compression (m) -> force (N)
+  double bumpDamping = 0;             // N s/m while shortening
+  double reboundDamping = 0;          // N s/m while lengthening
+  Curve damperCurve;                  // shortening speed (m/s) -> force (N)
+  std::optional<double> minLength;    // m; bump_stop pushes back below this
+  std::optional<double> maxLength;    // m; bump_stop pulls back above this
+};
+
+struct TireSpec {
+  std::string name = "road_default";
+  double stiffness = 220000;       // N/m, vertical
+  double damping = 300;            // N s/m, vertical
+  double friction = 1.0;           // peak grip coefficient at the nominal load
+  double nominalLoad = 4000;       // N
+  double loadSensitivity = 0.10;   // fraction of grip lost when load doubles
+  double corneringStiffness = 16;  // side force per unit load, per radian of slip angle
+  double slipStiffness = 22;       // drive/brake force per unit load, per unit of slip
+  double camberStiffness = 0.8;    // side force per unit load, per radian of camber
+  double shape = 1.4;              // Pacejka C: higher means a sharper drop past the peak
+  double relaxationLength = 0.30;  // m rolled before the tire reacts fully
+  double rollingResistance = 0.012;
+};
+
+struct WheelSpec {
+  std::string body;
+  std::string center;           // point name
+  double radius = 0.3;          // m
+  double width = 0.2;           // m
+  double mass = 20;             // kg, tire + rim + rotating brake parts
+  double spinInertia = 1.0;     // kg m^2 about the axle
+  double camber = 0;            // rad at design position, negative = top leaning in
+  double toe = 0;               // rad at design position, positive = toe-in
+  bool driveReactsOnBody = false;  // live axle: drive torque reacts on the wheel's body
+  TireSpec tire;
+  int line = 0;
+};
+
+struct SuspensionSpec {
+  std::string file;
+  std::string name;
+  bool mirror = false;
+  std::map<std::string, Vec3> points;  // m
+  std::vector<BodySpec> bodies;
+  std::vector<JointSpec> joints;
+  std::vector<ForceSpec> forces;
+  WheelSpec wheel;
+  double rigSprungMass = 350;  // kg per wheel, when run without a vehicle
+
+  const BodySpec* findBody(const std::string& wanted) const {
+    for (const auto& b : bodies) {
+      if (b.name == wanted) return &b;
+    }
+    return nullptr;
+  }
+};
+
+// Words used in files and messages.
+const char* toString(JointType type);
+const char* toString(ForceType type);
+
+}  // namespace susp

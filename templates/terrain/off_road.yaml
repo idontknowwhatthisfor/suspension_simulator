@@ -1,0 +1,22 @@
+# Trail with cross-axle twists, a ditch, a hill and loose ground. Drive it slowly.
+#
+# Axes: x forward, y left, z up. All lengths in metres.
+# See the rough_road template for the features you can add.
+
+version: 1
+kind: terrain
+name: off_road
+size: {length: 160, width: 12}
+default_surface: {friction: 0.6}
+
+layers:
+  - {type: iso8608, class: E, seed: 7}
+  # Left and right humps half a wave apart, which twists the car.
+  - {type: sine, x: 15, length: 24, amplitude: 0.12, wavelength: 6, side_phase: 180}
+  - {type: ditch, x: 50, length: 2.5, depth: 0.25}
+  - {type: slope, x: 70, length: 20, angle: 12}
+  - {type: slope, x: 100, length: 20, angle: -12}
+  - {type: step, x: 135, height: 0.12}
+
+patches:
+  - {x: [70, 90], friction: 0.5}

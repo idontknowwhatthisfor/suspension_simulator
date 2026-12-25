@@ -1,0 +1,36 @@
+# A worn road with a speed bump, a pothole and an icy stretch.
+#
+# HOW A TERRAIN FILE WORKS
+# 'layers' are added together, so a bump on a slope on a rough road is three
+# layers. For every layer, x is where the feature starts and y (if used) is its
+# centre-line. Leave out width to span the whole road.
+#
+# Axes: x forward, y left, z up. All lengths in metres.
+#
+# The layer types and their settings:
+#   iso8608    class (A smooth to H very rough), seed, [x, length]
+#   bump       x, length, height, [y, width]
+#   step       x, height (negative = drop), [ramp]
+#   slope      x, length, angle (degrees, positive uphill)
+#   sine       x, length, amplitude, wavelength, [side_phase (degrees, left vs right)]
+#   pothole    x, length, width, depth, [y, edge]
+#   ditch      x, length, depth
+#   heightmap  file (grayscale image), x, max_height, [length, y, width]
+#   profile    file (CSV: x, height  or  x, left, right), [x]
+#   mesh       file (OBJ model, may overhang), position, [yaw, scale, up]
+# Settings in [ ] are optional.
+
+version: 1
+kind: terrain
+name: rough_road
+size: {length: 200, width: 10}
+start_x: 5                          # where the front wheels begin
+default_surface: {friction: 0.9}    # dry asphalt 0.9, wet 0.6, gravel 0.5, snow 0.3, ice 0.1
+
+layers:
+  - {type: iso8608, class: C, seed: 42}
+  - {type: bump, x: 30, length: 0.5, height: 0.08}
+  - {type: pothole, x: 60, y: 0.75, length: 0.8, width: 0.6, depth: 0.07}
+
+patches:                            # areas with different grip: x and y are [from, to]
+  - {x: [100, 120], friction: 0.2}

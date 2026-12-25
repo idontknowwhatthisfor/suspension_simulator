@@ -1,0 +1,68 @@
+# Two A-shaped arms per wheel, steered. Common on sports cars and trucks.
+#
+# HOW A SUSPENSION FILE WORKS
+#   points   named positions in space
+#   bodies   the solid parts that move
+#   joints   how parts are connected
+#   forces   springs, dampers, stops and anti-roll bars
+#   wheel    where the wheel is, and its tire
+# To model your own design, change the points, or add parts and joints. The
+# 'chassis' always exists. Run 'susp_sim check' after editing.
+#
+# Axes: x forward, y left, z up. The origin is on the ground, midway between
+# the wheels. Lengths are in mm, everything else in SI units (N, kg, s).
+
+version: 1
+kind: suspension
+name: front_double_wishbone
+mirror: true              # describe the left side only; the right is copied
+
+points:                   # at the design ride height
+  lca_front:    [ 150, 350, 190]   # lower arm pivots on the chassis
+  lca_rear:     [-150, 350, 190]
+  lca_ball:     [   5, 690, 180]   # lower ball joint
+  uca_front:    [ 120, 420, 400]   # upper arm pivots
+  uca_rear:     [-130, 420, 390]
+  uca_ball:     [ -10, 660, 430]   # upper ball joint
+  tie_inner:    [-120, 370, 225]   # steering rack end
+  tie_outer:    [-120, 690, 220]
+  spring_low:   [   0, 540, 185]
+  spring_top:   [   0, 430, 560]
+  arb_link:     [  60, 600, 190]   # where the anti-roll bar pushes
+  wheel_center: [   0, 750, 300]
+
+bodies:                   # mass kg, centre of mass mm, inertia [xx, yy, zz] kg m^2
+  lower_arm: {mass: 4.0,  com: [0, 520, 187], inertia: [0.05, 0.04, 0.08]}
+  upright:   {mass: 12.0, com: [0, 710, 300], inertia: [0.20, 0.15, 0.20]}
+
+joints:
+  # The lower arm swings about the line through its two pivots.
+  - {type: revolute,  bodies: [chassis, lower_arm], axis: [lca_front, lca_rear]}
+  - {type: spherical, bodies: [lower_arm, upright], at: lca_ball}
+  # The upper arm carries no spring, so two massless rods are enough.
+  - {type: link, from: chassis.uca_front, to: upright.uca_ball}
+  - {type: link, from: chassis.uca_rear,  to: upright.uca_ball}
+  # 'steer: true' lets the steering rack move the 'from' end sideways.
+  - {type: link, name: tie_rod, from: chassis.tie_inner, to: upright.tie_outer, steer: true}
+
+forces:
+  - {type: spring_damper, name: coilover, from: chassis.spring_top, to: lower_arm.spring_low,
+     stiffness: 60000, free_length: 497, bump_damping: 2500, rebound_damping: 4000}
+  # Stops that end the travel: they press when the coilover gets this short or long.
+  - {type: bump_stop, from: chassis.spring_top, to: lower_arm.spring_low,
+     min_length: 350, max_length: 432, stiffness: 400000, damping: 2000}
+  - {type: anti_roll_bar, at: lower_arm.arb_link, stiffness: 15000}
+
+wheel:
+  body: upright
+  center: wheel_center
+  radius: 300
+  width: 205
+  mass: 18
+  spin_inertia: 0.9
+  camber: -0.5            # degrees at design height, negative = top leaning in
+  toe: 0.1                # degrees, positive = toe-in
+  tire: road_default      # or all_terrain, race_slick, or {stiffness: ..., friction: ...}
+
+rig:
+  sprung_mass: 350        # kg carried by each wheel when run without a vehicle

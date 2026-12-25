@@ -1,0 +1,29 @@
+# susp_sim
+
+Simulates any suspension geometry over any terrain. Both are described in text
+files that follow the templates built into the program, so a new design needs no
+programming.
+
+## Build
+
+Needs CMake 3.28+ and a C++20 compiler. The first build downloads its libraries
+(Eigen, yaml-cpp, raylib and, for the tests, Catch2).
+
+```bash
+cmake -S . -B build
+cmake --build build -j
+```
+
+## Use
+
+```bash
+./build/susp_sim template                                       # list the starter files
+./build/susp_sim template suspension double_wishbone > my_car.yaml
+./build/susp_sim check my_car.yaml
+```
+
+## Test
+
+```bash
+ctest --test-dir build -j8
+```

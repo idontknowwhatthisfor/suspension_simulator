@@ -1,0 +1,54 @@
+# One lower arm and a strut that doubles as the upper locator, steered. Most small cars.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the double_wishbone template for an explanation of each section.
+
+version: 1
+kind: suspension
+name: front_macpherson
+mirror: true
+
+points:
+  lca_front:    [  30, 380, 195]
+  lca_rear:     [-290, 390, 205]
+  lca_ball:     [   0, 720, 180]
+  strut_top:    [ -35, 590, 850]   # top mount on the chassis
+  strut_low:    [  -9, 660, 380]   # bottom of the damper tube, on the upright
+  tie_inner:    [-140, 360, 245]
+  tie_outer:    [-130, 700, 235]
+  arb_link:     [ -10, 640, 420]
+  wheel_center: [   0, 765, 315]
+
+bodies:
+  lower_arm: {mass: 3.5,  com: [-60, 560, 190], inertia: [0.05, 0.05, 0.09]}
+  upright:   {mass: 14.0, com: [0, 725, 330],   inertia: [0.30, 0.25, 0.18]}
+  strut_rod: {mass: 1.5,  com: [-25, 615, 700], inertia: [0.02, 0.02, 0.001]}
+
+joints:
+  - {type: revolute,  bodies: [chassis, lower_arm], axis: [lca_front, lca_rear]}
+  - {type: spherical, bodies: [lower_arm, upright], at: lca_ball}
+  # The rod slides inside the damper tube and pivots at the top mount.
+  - {type: slider,    bodies: [upright, strut_rod], axis: [strut_low, strut_top]}
+  - {type: spherical, bodies: [chassis, strut_rod], at: strut_top}
+  - {type: link, name: tie_rod, from: chassis.tie_inner, to: upright.tie_outer, steer: true}
+
+forces:
+  - {type: spring_damper, name: strut, from: chassis.strut_top, to: upright.strut_low,
+     stiffness: 26000, free_length: 612, bump_damping: 1100, rebound_damping: 2000}
+  - {type: bump_stop, from: chassis.strut_top, to: upright.strut_low,
+     min_length: 405, max_length: 555, stiffness: 150000, damping: 800}
+  - {type: anti_roll_bar, at: upright.arb_link, stiffness: 9000}
+
+wheel:
+  body: upright
+  center: wheel_center
+  radius: 315
+  width: 205
+  mass: 19
+  spin_inertia: 1.0
+  camber: -0.5
+  toe: 0.1
+  tire: road_default
+
+rig:
+  sprung_mass: 350

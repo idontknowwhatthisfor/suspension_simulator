@@ -1,0 +1,58 @@
+# Five separate rods per wheel, each tuned on its own. Common on modern rear axles.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the double_wishbone template for an explanation of each section.
+#
+# A free part can move in 6 ways. Five rods remove five of them, which leaves
+# exactly one: up and down.
+
+version: 1
+kind: suspension
+name: rear_multilink
+mirror: true
+
+points:
+  lower_front_in:  [ 190, 370, 215]
+  lower_front_out: [  45, 700, 195]
+  lower_rear_in:   [-150, 330, 215]
+  lower_rear_out:  [ -50, 705, 190]
+  upper_front_in:  [ 130, 440, 405]
+  upper_front_out: [  25, 680, 430]
+  upper_rear_in:   [-120, 430, 400]
+  upper_rear_out:  [ -30, 680, 425]
+  toe_in:          [-230, 360, 262]
+  toe_out:         [-170, 700, 255]
+  spring_top:      [ -20, 560, 640]
+  spring_low:      [ -20, 640, 260]
+  wheel_center:    [   0, 760, 310]
+
+bodies:
+  upright: {mass: 13.0, com: [-10, 710, 305], inertia: [0.22, 0.20, 0.20]}
+
+joints:
+  - {type: link, name: lower_front, from: chassis.lower_front_in, to: upright.lower_front_out}
+  - {type: link, name: lower_rear,  from: chassis.lower_rear_in,  to: upright.lower_rear_out}
+  - {type: link, name: upper_front, from: chassis.upper_front_in, to: upright.upper_front_out}
+  - {type: link, name: upper_rear,  from: chassis.upper_rear_in,  to: upright.upper_rear_out}
+  - {type: link, name: toe_link,    from: chassis.toe_in,         to: upright.toe_out}
+
+forces:
+  - {type: spring_damper, name: coilover, from: chassis.spring_top, to: upright.spring_low,
+     stiffness: 28000, free_length: 520, bump_damping: 1200, rebound_damping: 2100}
+  - {type: bump_stop, from: chassis.spring_top, to: upright.spring_low,
+     min_length: 315, max_length: 460, stiffness: 150000, damping: 800}
+  - {type: anti_roll_bar, at: upright.spring_low, stiffness: 5000}
+
+wheel:
+  body: upright
+  center: wheel_center
+  radius: 310
+  width: 225
+  mass: 20
+  spin_inertia: 1.1
+  camber: -1.0
+  toe: 0.15
+  tire: road_default
+
+rig:
+  sprung_mass: 350

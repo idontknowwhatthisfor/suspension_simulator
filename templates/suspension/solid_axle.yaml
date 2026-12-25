@@ -1,0 +1,54 @@
+# One rigid beam joining both wheels, held by three rods and a Panhard bar. Off-roaders, vans.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the double_wishbone template for an explanation of each section.
+#
+# 'shared: true' marks a body that spans the car, so it is not copied to the
+# right side. 'mirror: false' does the same for a joint or force.
+
+version: 1
+kind: suspension
+name: rear_solid_axle
+mirror: true
+
+points:
+  lower_link_chassis: [ 640, 440, 380]
+  lower_link_axle:    [  20, 500, 270]
+  upper_link_chassis: [ 540,   0, 540]   # one rod on the centre-line
+  upper_link_axle:    [   0,   0, 500]
+  panhard_chassis:    [-140,  480, 400]  # locates the axle sideways
+  panhard_axle:       [-140, -470, 390]
+  spring_top:         [   0, 470, 660]
+  spring_low:         [   0, 470, 410]
+  damper_top:         [ -90, 420, 760]
+  damper_low:         [-110, 560, 290]
+  wheel_center:       [   0, 760, 340]
+
+bodies:
+  axle: {mass: 80, com: [0, 0, 340], inertia: [18, 1.8, 18], shared: true}
+
+joints:
+  - {type: link, name: lower_link, from: chassis.lower_link_chassis, to: axle.lower_link_axle}
+  - {type: link, name: upper_link, from: chassis.upper_link_chassis, to: axle.upper_link_axle, mirror: false}
+  - {type: link, name: panhard,    from: chassis.panhard_chassis,    to: axle.panhard_axle,    mirror: false}
+
+forces:
+  - {type: spring_damper, name: spring, from: chassis.spring_top, to: axle.spring_low,
+     stiffness: 34000, free_length: 352}
+  - {type: spring_damper, name: damper, from: chassis.damper_top, to: axle.damper_low,
+     bump_damping: 1600, rebound_damping: 2800}
+  - {type: bump_stop, from: chassis.spring_top, to: axle.spring_low,
+     min_length: 160, max_length: 350, stiffness: 150000, damping: 1000}
+
+wheel:
+  body: axle
+  center: wheel_center
+  radius: 340
+  width: 235
+  mass: 24
+  spin_inertia: 1.6
+  drive_reaction: body    # a live axle feels the drive torque itself
+  tire: all_terrain
+
+rig:
+  sprung_mass: 350

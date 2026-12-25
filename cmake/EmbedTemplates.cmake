@@ -1,0 +1,16 @@
+# Compiles templates/<kind>/<name>.yaml into the program, so the installed
+# binary can print them without needing the source tree.
+function(susp_embed_templates out_file)
+  file(GLOB files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/templates/*/*.yaml)
+  list(SORT files)
+  set(TEMPLATE_ENTRIES "")
+  foreach(file IN LISTS files)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+    get_filename_component(name ${file} NAME_WE)
+    get_filename_component(dir ${file} DIRECTORY)
+    get_filename_component(kind ${dir} NAME)
+    file(READ ${file} text)
+    string(APPEND TEMPLATE_ENTRIES "    {\"${kind}\", \"${name}\", R\"SUSPTPL(${text})SUSPTPL\"},\n")
+  endforeach()
+  configure_file(${PROJECT_SOURCE_DIR}/cmake/embedded_templates.cpp.in ${out_file} @ONLY)
+endfunction()

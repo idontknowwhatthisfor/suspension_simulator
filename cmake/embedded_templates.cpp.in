@@ -1,0 +1,12 @@
+// Generated from templates/ by cmake/EmbedTemplates.cmake. Do not edit.
+#include "core/templates.hpp"
+
+namespace susp {
+
+const std::vector<Template>& embeddedTemplates() {
+  static const std::vector<Template> all = {
+@TEMPLATE_ENTRIES@  };
+  return all;
+}
+
+}  // namespace susp

@@ -1,0 +1,254 @@
+#include "core/assembly.hpp"
+
+#include <map>
+
+namespace susp {
+
+namespace {
+
+Vec3 mirrored(const Vec3& v) { return {v.x(), -v.y(), v.z()}; }
+
+struct MassProperties {
+  double mass = 0;
+  Vec3 com = Vec3::Zero();
+  Mat3 inertia = Mat3::Zero();  // about com
+
+  void add(double m, const Vec3& c, const Mat3& i) {
+    const double total = mass + m;
+    const Vec3 newCom = (mass * com + m * c) / total;
+    const auto shifted = [&](double mi, const Vec3& ci, const Mat3& ii) -> Mat3 {
+      const Vec3 d = ci - newCom;
+      return ii + mi * (d.squaredNorm() * Mat3::Identity() - d * d.transpose());
+    };
+    inertia = (mass > 0 ? shifted(mass, com, inertia) : Mat3(Mat3::Zero())) + shifted(m, c, i);
+    mass = total;
+    com = newCom;
+  }
+};
+
+class Builder {
+ public:
+  Builder(Assembly& assembly, const SuspensionSpec& spec, double axleX, std::string prefix,
+          const BuildOptions& options)
+      : out_(assembly), spec_(spec), axleX_(axleX), prefix_(std::move(prefix)), options_(options) {
+    describedSide_ = spec.points.at(spec.wheel.center).y() < 0 ? -1 : 1;
+    if (spec.mirror) {
+      sides_ = {1, -1};  // left first
+    } else {
+      sides_ = {describedSide_};
+    }
+  }
+
+  void run() {
+    index_ = static_cast<int>(out_.suspensions.size());
+    out_.suspensions.emplace_back();
+    out_.suspensions.back().name = spec_.name;
+    addBodies();
+    for (const auto& joint : spec_.joints) {
+      for (int side : sidesOf(joint.mirror)) addJoint(joint, side);
+    }
+    for (const auto& force : spec_.forces) {
+      if (force.type == ForceType::AntiRollBar) {
+        addAntiRollBar(force);
+      } else {
+        for (int side : sidesOf(force.mirror)) addForce(force, side);
+      }
+    }
+    addWheels();
+  }
+
+ private:
+  std::vector<int> sidesOf(bool mirror) const {
+    return mirror ? sides_ : std::vector<int>{describedSide_};
+  }
+  bool flipped(int side) const { return side != describedSide_; }
+
+  // Part names carry their side only when there are two.
+  std::string label(const std::string& name, int side) const {
+    return prefix_ + name + (spec_.mirror ? (side > 0 ? "_L" : "_R") : "");
+  }
+
+  Vec3 point(const std::string& name, int side) const {
+    const Vec3 p = spec_.points.at(name);
+    return (flipped(side) ? mirrored(p) : p) + Vec3(axleX_, 0, 0);
+  }
+
+  // Shared bodies are stored once, under side 0.
+  int bodyIndex(const std::string& name, int side) const {
+    if (name == kChassis) return out_.chassis;
+    const auto it = bodies_.find({name, side});
+    return it != bodies_.end() ? it->second : bodies_.at({name, 0});
+  }
+  BodyPoint bodyPoint(int body, const Vec3& p) const {
+    return {body, p - out_.system.bodies()[static_cast<size_t>(body)].designCom};
+  }
+
+  Vec3 wheelAxis(int side) const {
+    // Spin axis pointing outboard, tilted by the static camber and toe, then
+    // turned round so it points left on both sides.
+    const double camber = spec_.wheel.camber, toe = spec_.wheel.toe;
+    const Vec3 outboard(std::sin(toe) * std::cos(camber), side * std::cos(toe) * std::cos(camber),
+                        -std::sin(camber));
+    return side * outboard;
+  }
+
+  void addBodies() {
+    for (const auto& body : spec_.bodies) {
+      const bool once = body.shared || !spec_.mirror;
+      for (int side : once ? std::vector<int>{describedSide_} : sides_) {
+        MassProperties total;
+        Mat3 inertia = body.inertia;
+        Vec3 com = body.com;
+        if (flipped(side)) {
+          com = mirrored(com);
+          const Mat3 flip = Vec3(1, -1, 1).asDiagonal();
+          inertia = flip * inertia * flip;
+        }
+        total.add(body.mass, com + Vec3(axleX_, 0, 0), inertia);
+        if (body.name == spec_.wheel.body) {
+          // The wheel moves with this body in every way except spin, so it
+          // adds its mass and its resistance to being tilted or turned.
+          const WheelSpec& w = spec_.wheel;
+          const double transverse = 0.5 * w.spinInertia + w.mass * w.width * w.width / 12.0;
+          for (int wheelSide : once ? sides_ : std::vector<int>{side}) {
+            const Vec3 axis = wheelAxis(wheelSide);
+            total.add(w.mass, point(w.center, wheelSide),
+                      transverse * (Mat3::Identity() - axis * axis.transpose()));
+          }
+        }
+        Body b;
+        b.name = body.shared ? prefix_ + body.name : label(body.name, side);
+        b.mass = total.mass;
+        b.inertia = total.inertia;
+        b.designCom = total.com;
+        bodies_[{body.name, once ? 0 : side}] = out_.system.addBody(b);
+      }
+    }
+  }
+
+  void addJoint(const JointSpec& joint, int side) {
+    const int a = bodyIndex(joint.bodyA, side), b = bodyIndex(joint.bodyB, side);
+    const std::string name = label(joint.name, side);
+
+    if (joint.type == JointType::Link) {
+      const Vec3 from = point(joint.from.point, side), to = point(joint.to.point, side);
+      auto& link = out_.system.addConstraint<LinkConstraint>(
+          name, a, b, bodyPoint(a, from).local, bodyPoint(b, to).local, (to - from).norm());
+      if (joint.steer) {
+        link.steered = true;
+        link.steerDirection = joint.steerDirection;  // the rack moves both sides the same way
+        out_.suspensions.back().steerLinks.push_back(&link);
+      }
+      return;
+    }
+
+    const std::string& origin = joint.at.empty() ? joint.axisFrom : joint.at;
+    const Vec3 p = point(origin, side);
+    Vec3 axis = Vec3::UnitY();
+    if (!joint.axisFrom.empty()) {
+      axis = (point(joint.axisTo, side) - point(joint.axisFrom, side)).normalized();
+    }
+    const Vec3 localA = bodyPoint(a, p).local, localB = bodyPoint(b, p).local;
+
+    if (joint.type == JointType::Bushing && !options_.rigidBushings) {
+      out_.bushings.push_back({name, a, b, localA, localB, axis, joint.bushing});
+      return;
+    }
+    using P = JointConstraint::Position;
+    using R = JointConstraint::Rotation;
+    P position = P::SamePoint;
+    R rotation = R::Free;
+    switch (joint.type) {
+      case JointType::Revolute: rotation = R::AboutAxis; break;
+      case JointType::Cylindrical: position = P::OnAxis, rotation = R::AboutAxis; break;
+      case JointType::Slider: position = P::OnAxis, rotation = R::Locked; break;
+      case JointType::Fixed: rotation = R::Locked; break;
+      default: break;  // spherical, and bushings treated as ball joints
+    }
+    out_.system.addConstraint<JointConstraint>(name, a, b, localA, localB, axis, position, rotation);
+  }
+
+  void addForce(const ForceSpec& force, int side) {
+    ForceMount m;
+    m.name = label(force.name, side);
+    m.side = spec_.mirror && !force.mirror ? 0 : side;
+    m.spec = force;
+    m.suspension = index_;
+    const int a = bodyIndex(force.bodyA, side), b = bodyIndex(force.bodyB, side);
+    if (force.type == ForceType::TorsionSpring) {
+      const Vec3 from = point(force.axisFrom, side), to = point(force.axisTo, side);
+      m.a = bodyPoint(a, from);
+      m.b = bodyPoint(b, from);
+      // A mirrored rotation runs the other way about the mirrored axis;
+      // reversing the axis keeps the file's signs valid on both sides.
+      m.axis = (flipped(side) ? Vec3(from - to) : Vec3(to - from)).normalized();
+    } else {
+      const Vec3 from = point(force.from.point, side), to = point(force.to.point, side);
+      m.a = bodyPoint(a, from);
+      m.b = bodyPoint(b, to);
+      m.designLength = (to - from).norm();
+    }
+    out_.forces.push_back(m);
+  }
+
+  void addAntiRollBar(const ForceSpec& force) {
+    ForceMount m;
+    m.name = prefix_ + force.name;
+    m.spec = force;
+    m.suspension = index_;
+    m.a = bodyPoint(bodyIndex(force.at.body, 1), point(force.at.point, 1));
+    m.b = bodyPoint(bodyIndex(force.at.body, -1), point(force.at.point, -1));
+    out_.forces.push_back(m);
+  }
+
+  void addWheels() {
+    for (int side : sides_) {
+      WheelMount w;
+      w.side = side;
+      w.name = side > 0 ? "left" : "right";
+      w.axis = wheelAxis(side);
+      w.designCenter = point(spec_.wheel.center, side);
+      w.center = bodyPoint(bodyIndex(spec_.wheel.body, side), w.designCenter);
+      w.spec = spec_.wheel;
+      w.suspension = index_;
+      out_.suspensions.back().wheels.push_back(static_cast<int>(out_.wheels.size()));
+      out_.wheels.push_back(w);
+    }
+  }
+
+  Assembly& out_;
+  const SuspensionSpec& spec_;
+  double axleX_;
+  std::string prefix_;
+  BuildOptions options_;
+  int describedSide_ = 1;  // the side the file gives coordinates for
+  std::vector<int> sides_;
+  int index_ = 0;
+  std::map<std::pair<std::string, int>, int> bodies_;
+};
+
+}  // namespace
+
+void Assembly::setRack(int suspension, double travel, double rate) {
+  for (auto* link : suspensions[static_cast<size_t>(suspension)].steerLinks) {
+    link->steer = travel;
+    link->steerRate = rate;
+  }
+}
+
+void addSuspension(Assembly& assembly, const SuspensionSpec& spec, double axleX,
+                   const std::string& prefix, const BuildOptions& options) {
+  Builder(assembly, spec, axleX, prefix, options).run();
+}
+
+Assembly buildFixedChassis(const SuspensionSpec& spec) {
+  Assembly assembly;
+  Body chassis;
+  chassis.name = kChassis;
+  chassis.fixed = true;
+  assembly.chassis = assembly.system.addBody(chassis);
+  addSuspension(assembly, spec, 0, "", {});
+  return assembly;
+}
+
+}  // namespace susp

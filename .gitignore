@@ -1,0 +1,9 @@
+/build*/
+.DS_Store
+compile_commands.json
+.cache/
+.vscode/
+.idea/
+# Simulation output written to the project root
+/*.csv
+/*.png

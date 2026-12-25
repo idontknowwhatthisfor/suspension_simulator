@@ -1,0 +1,11 @@
+# Flat, smooth ground. The baseline for comparing setups.
+#
+# Axes: x forward, y left, z up. All lengths in metres.
+# See the rough_road template for the features you can add.
+
+version: 1
+kind: terrain
+name: flat
+size: {length: 300, width: 20}
+default_surface: {friction: 0.9}
+layers: []

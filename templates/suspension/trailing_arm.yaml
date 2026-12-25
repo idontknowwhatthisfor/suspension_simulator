@@ -1,0 +1,49 @@
+# One arm per wheel, swinging about a pivot ahead of it. Simple rear suspension.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the double_wishbone template for an explanation of each section.
+#
+# Moving pivot_inner forward or back turns this into a semi-trailing arm.
+
+version: 1
+kind: suspension
+name: rear_trailing_arm
+mirror: true
+
+points:
+  pivot_inner:  [ 420, 440, 300]
+  pivot_outer:  [ 420, 660, 300]
+  spring_low:   [ 130, 560, 280]
+  spring_top:   [ 150, 560, 600]
+  damper_low:   [ -60, 600, 250]
+  damper_top:   [  10, 580, 640]
+  arb_link:     [ 100, 600, 300]
+  wheel_center: [   0, 750, 300]
+
+bodies:
+  arm: {mass: 16.0, com: [150, 620, 295], inertia: [0.25, 0.60, 0.65]}
+
+joints:
+  - {type: revolute, bodies: [chassis, arm], axis: [pivot_inner, pivot_outer]}
+
+forces:
+  # The spring and the damper are separate parts here.
+  - {type: spring_damper, name: spring, from: chassis.spring_top, to: arm.spring_low,
+     stiffness: 55000, free_length: 399}
+  - {type: spring_damper, name: damper, from: chassis.damper_top, to: arm.damper_low,
+     bump_damping: 1000, rebound_damping: 1700}
+  - {type: bump_stop, from: chassis.spring_top, to: arm.spring_low,
+     min_length: 265, max_length: 378, stiffness: 200000, damping: 1000}
+  - {type: anti_roll_bar, at: arm.arb_link, stiffness: 8000}
+
+wheel:
+  body: arm
+  center: wheel_center
+  radius: 300
+  width: 195
+  mass: 17
+  spin_inertia: 0.85
+  tire: road_default
+
+rig:
+  sprung_mass: 300
