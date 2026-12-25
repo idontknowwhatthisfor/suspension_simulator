@@ -250,6 +250,44 @@ TEST_CASE("stops can follow a measured curve at both ends of the travel") {
   CHECK(evaluatePush(m, 0.285, 1, 0).force == 0);
 }
 
+TEST_CASE("stops and springs go solid once they are squeezed flat") {
+  ForceMount m;
+  m.spec.type = ForceType::BumpStop;
+  m.spec.minLength = 0.3;
+  m.spec.maxLength = 0.5;
+  m.spec.stiffness = 300000;
+  m.spec.solidAfter = 0.06;
+  CHECK(evaluatePush(m, 0.25, 0, 0).force == Approx(15000));  // rubber
+  CHECK(evaluatePush(m, 0.23, 0, 0).force == Approx(21000 + 200000));  // and 10 mm into metal
+  CHECK(evaluatePush(m, 0.57, 0, 0).force == Approx(-21000 - 200000));
+  // Metal gives back less than it took: it pushes harder going in than coming out.
+  CHECK(evaluatePush(m, 0.23, -2, 0).force > 1.2 * evaluatePush(m, 0.23, 0, 0).force);
+  CHECK(evaluatePush(m, 0.23, 2, 0).force < 0.8 * evaluatePush(m, 0.23, 0, 0).force);
+  CHECK(evaluatePush(m, 0.23, 100, 0).force >= 0);  // but it never pulls
+
+  // A spring without a stop does not close up completely either.
+  ForceMount spring;
+  spring.spec.stiffness = 30000;
+  spring.designLength = 0.4;
+  CHECK(evaluatePush(spring, 0.11, 0, 0).force == Approx(30000 * 0.29));
+  CHECK(evaluatePush(spring, 0.09, 0, 0).force == Approx(30000 * 0.31 + 200000));
+
+  // The slopes used by the time steps are the true ones.
+  const double e = 1e-7;
+  for (const ForceMount& f : {m, spring}) {
+    for (double length : {0.05, 0.09, 0.23, 0.57}) {
+      for (double speed : {-3.0, -0.5, 0.5, 3.0}) {
+        INFO("length " << length << ", speed " << speed);
+        const PushLaw law = evaluatePush(f, length, speed, 0);
+        CHECK(law.perLength == Approx((evaluatePush(f, length + e, speed, 0).force -
+                                       evaluatePush(f, length - e, speed, 0).force) / (2 * e)).margin(1));
+        CHECK(law.perSpeed == Approx((evaluatePush(f, length, speed + e, 0).force -
+                                      evaluatePush(f, length, speed - e, 0).force) / (2 * e)).margin(1));
+      }
+    }
+  }
+}
+
 TEST_CASE("a spinning wheel on an arm turns sideways instead of falling") {
   // A gyroscope with its axle level precesses at m g L / (I spin).
   const double m = 20, arm = 0.3, spinInertia = 1.0, spin = 150;
@@ -421,6 +459,37 @@ TEST_CASE("a dropped rig bounces and returns to where the static solver says") {
     // Toe and camber make rolling tires push sideways, which shifts the height
     // by a millimetre or two.
     CHECK(s.state().poses[0].p.z() == Approx(rest).margin(3e-3));
+  }
+}
+
+TEST_CASE("no landing is hard enough to turn a suspension inside out") {
+  for (const auto& name : templateNames("suspension")) {
+    INFO(name);
+    Simulation s = simulate(buildTestRig(suspensionTemplate(name)));
+    REQUIRE(s.settle().converged);
+    const Assembly& a = s.assembly();
+    // From one end of a spring, damper or stop to the other, as seen from the body.
+    const auto reach = [&](const ForceMount& m) -> Vec3 {
+      const auto& poses = s.state().poses;
+      return poses[0].R.transpose() * (poses[static_cast<size_t>(m.b.body)].toWorld(m.b.local) -
+                                       poses[static_cast<size_t>(m.a.body)].toWorld(m.a.local));
+    };
+    std::vector<Vec3> before;
+    for (const auto& m : a.forces) before.push_back(reach(m).normalized());
+    for (auto& p : s.editState().poses) p.p.z() += 3;
+    s.setSpeed(8);
+    double most = 1, shortest = 1;
+    for (int i = 0; i < 1500; ++i) {
+      s.step();
+      for (size_t k = 0; k < a.forces.size(); ++k) {
+        const ForceMount& m = a.forces[k];
+        if (m.spec.type != ForceType::SpringDamper && m.spec.type != ForceType::BumpStop) continue;
+        most = std::min(most, reach(m).normalized().dot(before[k]));
+        shortest = std::min(shortest, reach(m).norm() / m.designLength);
+      }
+    }
+    CHECK(most > 0.7);  // never leans 45 degrees away from its place
+    CHECK(shortest > 0.25);
   }
 }
 

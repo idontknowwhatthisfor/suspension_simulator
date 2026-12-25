@@ -111,13 +111,16 @@ joints:
 | `quick_damper_curve` | What such a damper does at first, before the lag has passed. Default no force |
 
 Leave out the spring keys for a damper on its own, or the damping keys for a
-spring on its own. A spring only pushes: beyond its free length it is loose.
+spring on its own. A spring only pushes: beyond its free length it is loose. Its ends
+never come closer than a quarter of their distance at the design position, because the
+coils or tubes meet first.
 
 **`bump_stop`** ends the travel. It pushes back when the distance between `from`
 and `to` drops below `min_length`, and pulls back above `max_length` (mm, one or
-both). `stiffness` is in N/m and `damping` in N·s/m. For a stop that hardens
-gradually, give a `curve` instead of `stiffness`: a list of
-`[mm past the limit, force N]` that starts with `[0, 0]`.
+both). `stiffness` is in N/m and `damping` in N·s/m. After `solid_after` mm the rubber
+is squeezed flat and metal meets metal. The default is 60, or half of `min_length` if
+that is less. For a stop that hardens gradually, give a `curve` instead of `stiffness`:
+a list of `[mm past the limit, force N]` that starts with `[0, 0]`.
 
 **`anti_roll_bar`** joins the two sides, so it needs `mirror: true`. `at` is where
 it pushes on a moving part, such as `lower_arm.arb_link`. `stiffness` is the force

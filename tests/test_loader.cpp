@@ -210,6 +210,12 @@ TEST_CASE("measured dampers, stops and tires are read") {
   CHECK(s.forces[0].damperLag == Approx(0.04));
   CHECK(s.forces[0].quickDamperCurve.value(-0.5) == Approx(-1500));
   CHECK(s.forces[1].stopCurve.value(0.015) == Approx(2500));
+  const auto solidAfter = [&](const std::string& from, const std::string& to) {
+    return suspension(edited(base, from, to)).forces[1].solidAfter;
+  };
+  CHECK(solidAfter(stop, stop) == Approx(0.060));
+  CHECK(solidAfter(stop, stop + ", solid_after: 25") == Approx(0.025));
+  CHECK(solidAfter("min_length: 350", "min_length: 80") == Approx(0.040));  // half of what is there
   CHECK(s.wheel.tire.loadCurve.value(0.035) == Approx(8000));
   CHECK(s.wheel.tire.sideFriction == 0.8);
   CHECK(s.wheel.tire.friction == 1.0);
@@ -223,6 +229,8 @@ TEST_CASE("measured dampers, stops and tires are read") {
   CHECK_THAT(complaint(stop, stop + ", curve: [[0, 0], [10, 1000]]"),
              ContainsSubstring("give either 'stiffness' or 'curve', not both"));
   CHECK_THAT(complaint(stop, "curve: [[0, 500], [10, 1000]]"), ContainsSubstring("'curve' must start with [0, 0]"));
+  CHECK_THAT(complaint(stop, "curve: [[0, 0], [10, 1000]], solid_after: 30"),
+             ContainsSubstring("'solid_after' goes with 'stiffness'"));
   CHECK_THAT(complaint("tire: road_default", "tire: {stiffness: 1e5, load_curve: [[0, 0], [9, 900]]}"),
              ContainsSubstring("give either 'stiffness' or 'load_curve', not both"));
 }

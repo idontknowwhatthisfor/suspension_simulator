@@ -509,6 +509,14 @@ class Loader {
     if (!force.minLength && !force.maxLength) {
       map.error("needs 'min_length' and/or 'max_length' (mm)");
     }
+    if (map.has("solid_after")) {
+      force.solidAfter = map.number("solid_after", 1, Range::Positive) * kMm;
+      if (map.has("curve")) {
+        map.errorAt("solid_after", "'solid_after' goes with 'stiffness'; a 'curve' says itself how hard the stop gets");
+      }
+    } else if (force.minLength) {
+      force.solidAfter = std::min(force.solidAfter, 0.5 * *force.minLength);
+    }
     if (force.minLength && force.maxLength && *force.minLength >= *force.maxLength) {
       map.errorAt("min_length", "'min_length' must be smaller than 'max_length'");
     } else if (length && ((force.minLength && *length < *force.minLength) ||

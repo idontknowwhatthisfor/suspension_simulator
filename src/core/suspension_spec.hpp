@@ -80,6 +80,7 @@ struct ForceSpec {
   double damperLag = 0;               // s ...which changes into damperCurve over this time
   std::optional<double> minLength;    // m; bump_stop pushes back below this
   std::optional<double> maxLength;    // m; bump_stop pulls back above this
+  double solidAfter = 0.06;           // m past the limit where a bump_stop with a stiffness is solid
   Curve stopCurve;                    // m past the limit -> force (N), instead of stiffness
 };
 

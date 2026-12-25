@@ -49,14 +49,30 @@ PushLaw springDamperPush(const ForceMount& m, double length, double speed, doubl
   return law;
 }
 
+// Metal on metal, where a stop or a spring cannot be squeezed any further. The
+// harder the hit, the more of its energy is lost.
+PushLaw solidPush(double depth, double pressing) {  // m, and how fast that grows
+  constexpr double stiffness = 2e7;  // N/m, typical of the places where parts bolt onto a body
+  constexpr double loss = 0.2;       // s/m
+  const double share = 1 + loss * pressing;
+  if (depth <= 0 || share <= 0) return {};
+  return {stiffness * depth * share, -stiffness * share, -stiffness * depth * loss};
+}
+
 PushLaw bumpStopPush(const ForceMount& m, double length, double speed) {
   const ForceSpec& s = m.spec;
-  const auto press = [&](double depth, double pressing) {  // and how fast that grows
-    const bool curved = !s.stopCurve.empty();
+  const auto press = [&](double depth, double pressing) {
     PushLaw law;
-    law.force = (curved ? s.stopCurve.value(depth) : s.stiffness * depth) + s.damping * pressing;
-    law.perLength = -(curved ? s.stopCurve.slope(depth) : s.stiffness);
-    law.perSpeed = -s.damping;
+    if (s.stopCurve.empty()) {
+      law = solidPush(depth - s.solidAfter, pressing);
+      law.force += s.stiffness * depth;
+      law.perLength -= s.stiffness;
+    } else {
+      law.force = s.stopCurve.value(depth);
+      law.perLength = -s.stopCurve.slope(depth);
+    }
+    law.force += s.damping * pressing;
+    law.perSpeed -= s.damping;
     return law.force > 0 ? law : PushLaw{};
   };
   if (s.minLength && length < *s.minLength) return press(*s.minLength - length, -speed);
@@ -71,8 +87,16 @@ PushLaw bumpStopPush(const ForceMount& m, double length, double speed) {
 }  // namespace
 
 PushLaw evaluatePush(const ForceMount& mount, double length, double speed, double settled) {
-  return mount.spec.type == ForceType::BumpStop ? bumpStopPush(mount, length, speed)
-                                                : springDamperPush(mount, length, speed, settled);
+  PushLaw law = mount.spec.type == ForceType::BumpStop ? bumpStopPush(mount, length, speed)
+                                                       : springDamperPush(mount, length, speed, settled);
+  // Coils or tubes meet before the two ends do. Without this, a hard hit could
+  // push one end past the other and turn the suspension inside out.
+  constexpr double closest = 0.25;  // of the design length
+  const PushLaw solid = solidPush(closest * mount.designLength - length, -speed);
+  law.force += solid.force;
+  law.perLength += solid.perLength;
+  law.perSpeed += solid.perSpeed;
+  return law;
 }
 
 void followSpeed(const Assembly& assembly, const std::vector<ForceOutput>& outputs, double timeStep,
