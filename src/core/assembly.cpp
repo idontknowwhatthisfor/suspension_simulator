@@ -139,6 +139,7 @@ class Builder {
         link.steerDirection = joint.steerDirection;  // the rack moves both sides the same way
         out_.suspensions.back().steerLinks.push_back(&link);
       }
+      out_.joints.push_back({name, joint.type, a, b, from, to, &link, index_});
       return;
     }
 
@@ -149,6 +150,8 @@ class Builder {
       axis = (point(joint.axisTo, side) - point(joint.axisFrom, side)).normalized();
     }
     const Vec3 localA = bodyPoint(a, p).local, localB = bodyPoint(b, p).local;
+    const Vec3 end = joint.axisFrom.empty() || !joint.at.empty() ? p : point(joint.axisTo, side);
+    out_.joints.push_back({name, joint.type, a, b, p, end, nullptr, index_});
 
     if (joint.type == JointType::Bushing && !options_.rigidBushings) {
       out_.bushings.push_back({name, a, b, localA, localB, axis, joint.bushing});

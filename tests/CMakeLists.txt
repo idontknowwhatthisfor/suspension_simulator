@@ -11,3 +11,12 @@ target_precompile_headers(susp_tests PRIVATE
   <catch2/matchers/catch_matchers_string.hpp>)
 target_compile_definitions(susp_tests PRIVATE SUSP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 catch_discover_tests(susp_tests)
+
+# Drives the viewer in a hidden window. Skipped on machines without a display.
+if(SUSP_BUILD_VIEWER)
+  add_executable(susp_viewer_tests test_viewer.cpp)
+  target_link_libraries(susp_viewer_tests PRIVATE susp_viewer susp_warnings Catch2::Catch2WithMain)
+  target_precompile_headers(susp_viewer_tests REUSE_FROM susp_tests)
+  target_compile_definitions(susp_viewer_tests PRIVATE SUSP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+  catch_discover_tests(susp_viewer_tests)
+endif()

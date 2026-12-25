@@ -46,6 +46,17 @@ struct BushingMount {
   BushingSpec spec;
 };
 
+// Where a joint is, for drawing and reports. Positions are at the design ride
+// height; `to` differs from `from` for links and for joints with an axis.
+struct JointMount {
+  std::string name;
+  JointType type = JointType::Spherical;
+  int bodyA = kGround, bodyB = kGround;
+  Vec3 from = Vec3::Zero(), to = Vec3::Zero();
+  const LinkConstraint* link = nullptr;  // links only; owned by the System
+  int suspension = 0;
+};
+
 // One suspension file placed in the model: a corner, or both sides of an axle.
 struct SuspensionMount {
   std::string name;
@@ -60,6 +71,7 @@ struct Assembly {
   std::vector<WheelMount> wheels;
   std::vector<ForceMount> forces;
   std::vector<BushingMount> bushings;
+  std::vector<JointMount> joints;
 
   // Moves the steering rack of one suspension.
   void setRack(int suspension, double travel, double rate = 0);

@@ -9,6 +9,9 @@
 #include "core/mobility.hpp"
 #include "core/suspension_loader.hpp"
 #include "core/sweep.hpp"
+#ifdef SUSP_HAS_VIEWER
+#include "viewer/sweep_view.hpp"
+#endif
 
 namespace susp {
 
@@ -98,7 +101,8 @@ std::vector<Column> makeColumns(const SweepResult& result, const Assembly& assem
 }  // namespace
 
 int runSweepCommand(const std::vector<std::string>& words) {
-  const Args args(words, {"travel", "steer", "mode", "rack", "height", "points", "csv"}, {});
+  const Args args(words, {"travel", "steer", "mode", "rack", "height", "points", "csv", "screenshot", "at"},
+                  {"view"});
   if (args.positional().size() != 1) throw UsageError("name one suspension file to sweep");
   const SweepOptions options = readOptions(args);
 
@@ -115,6 +119,20 @@ int runSweepCommand(const std::vector<std::string>& words) {
   }
   std::fputs(diag.toString().c_str(), stderr);
   if (diag.hasErrors()) return 1;
+
+  if (args.flag("view") || args.flag("screenshot")) {
+#ifdef SUSP_HAS_VIEWER
+    WindowOptions window;
+    window.screenshot = args.text("screenshot");
+    std::optional<double> position;
+    if (const auto at = args.number("at")) position = *at * kMm;
+    viewSweep(*assembly, spec->name, options, window, position);
+    if (window.screenshot) std::printf("Saved a picture to %s\n", window.screenshot->c_str());
+    return 0;
+#else
+    throw UsageError("this copy of susp_sim was built without the 3D viewer");
+#endif
+  }
 
   const SweepResult result = runSweep(*assembly, options);
   if (result.rows.empty()) {

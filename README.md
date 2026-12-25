@@ -25,7 +25,11 @@ cmake --build build -j
 
 `sweep` moves the wheel through its travel and lists camber, toe, caster, track
 change, motion ratio and roll centre height. Use `--steer` to move the steering
-rack instead.
+rack instead, and `--view` to watch it move in 3D:
+
+```bash
+./build/susp_sim sweep my_car.yaml --view
+```
 
 ## Test
 

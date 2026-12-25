@@ -27,6 +27,7 @@ struct WheelGeometry {
 
 struct SweepRow {
   double input = 0;                   // m: wheel travel, or rack travel for Steer
+  double rack = 0;                    // m
   std::vector<WheelGeometry> wheels;  // same order as Assembly::wheels
   double rollCenter = kNone;          // m above the ground
   std::vector<Pose> poses;

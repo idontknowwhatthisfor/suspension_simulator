@@ -54,6 +54,20 @@ add_library(susp_cli STATIC
 target_link_libraries(susp_cli PUBLIC susp_core PRIVATE susp_warnings)
 target_precompile_headers(susp_cli REUSE_FROM susp_core)
 
+# ---- Viewer (optional) -------------------------------------------------------
+if(SUSP_BUILD_VIEWER)
+  add_library(susp_viewer STATIC
+    src/viewer/render.cpp
+    src/viewer/suspension_art.cpp
+    src/viewer/sweep_view.cpp
+    src/viewer/ui.cpp
+    src/viewer/window.cpp)
+  target_link_libraries(susp_viewer PUBLIC susp_core raylib PRIVATE susp_warnings)
+  target_precompile_headers(susp_viewer REUSE_FROM susp_core)
+  target_link_libraries(susp_cli PRIVATE susp_viewer)
+  target_compile_definitions(susp_cli PRIVATE SUSP_HAS_VIEWER)
+endif()
+
 add_executable(susp_sim src/cli/main.cpp)
 target_link_libraries(susp_sim PRIVATE susp_cli susp_warnings)
 

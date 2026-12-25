@@ -192,6 +192,7 @@ class Sweeper {
     setInput(input);
     SweepRow row;
     row.input = input;
+    row.rack = options_.mode == SweepMode::Steer ? input : options_.rack;
     row.poses = poses;
 
     StackedConstraints stacked;

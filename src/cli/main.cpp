@@ -24,6 +24,8 @@ Usage:
       --height MM      hold the wheels off their design height while steering
       --points N       number of positions (default 17)
       --csv FILE       also save the results
+      --view           show it moving in 3D, with charts
+      --screenshot PNG save a picture of the 3D view instead; --at MM picks the position
 
 Files can also be named by a built-in template, e.g. 'susp_sim check macpherson'.
 )";
