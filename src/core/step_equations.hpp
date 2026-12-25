@@ -47,10 +47,19 @@ class StepEquations {
   };
   void addAlong(const std::vector<Part>& parts, double force, double dFdx, double dFdv, double theta);
 
-  // Force of the ground on a wheel at world point p. The wheel turns with its
-  // body except about its axle, where it has its own spin.
-  void addWheelForce(int body, int wheel, const Vec3& center, const Vec3& axle, const Vec3& p,
-                     const Vec3& force, const Mat3& dFdx, const Mat3& dFdv, double theta);
+  // How the velocity of a point on a wheel follows from the velocities of its
+  // body and its spin. The wheel turns with its body except about its axle.
+  struct WheelMap {
+    int bodyAt = 0, spinAt = 0;
+    Eigen::Matrix<double, 3, 6> body;
+    Vec3 spin;
+    Vec3 velocity(const VecX& v) const { return body * v.segment<6>(bodyAt) + spin * v[spinAt]; }
+  };
+  WheelMap wheelMap(int body, int wheel, const Vec3& center, const Vec3& axle, const Vec3& p) const;
+
+  // Force of the ground on a wheel at the mapped point.
+  void addWheelForce(const WheelMap& map, const Vec3& force, const Mat3& dFdx, const Mat3& dFdv,
+                     double theta);
 
   // Torque on a wheel about its axle, reacted by `reaction` (kGround for none).
   void addSpinTorque(int wheel, int reaction, const Vec3& axle, double torque, double dTdOmega,

@@ -1,0 +1,25 @@
+#pragma once
+
+#include <optional>
+
+#include "core/scenario.hpp"
+#include "viewer/suspension_art.hpp"
+#include "viewer/window.hpp"
+
+namespace susp {
+
+// What the driving view is showing.
+struct RunViewState {
+  double time = 0;          // s simulated
+  double playbackRate = 1;  // 1 is real time
+  bool playing = true;
+  bool finished = false;
+  WheelStyle wheels = WheelStyle::Solid;
+};
+
+// Runs a scenario live in a 3D window. `at` (s) sets the moment shown in a
+// screenshot. When given, `state` is kept up to date every frame.
+void viewRun(const Scenario& scenario, const WindowOptions& window, double at,
+             RunViewState* state = nullptr);
+
+}  // namespace susp

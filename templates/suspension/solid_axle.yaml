@@ -38,7 +38,7 @@ forces:
   - {type: spring_damper, name: damper, from: chassis.damper_top, to: axle.damper_low,
      bump_damping: 1600, rebound_damping: 2800}
   - {type: bump_stop, from: chassis.spring_top, to: axle.spring_low,
-     min_length: 160, max_length: 350, stiffness: 150000, damping: 1000}
+     min_length: 160, max_length: 350, stiffness: 300000, damping: 1000}
 
 wheel:
   body: axle

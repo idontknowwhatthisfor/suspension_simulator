@@ -31,7 +31,9 @@ add_library(susp_core STATIC
   src/core/forces.cpp
   src/core/ground.cpp
   src/core/kinematics.cpp
+  src/core/mesh_file.cpp
   src/core/mobility.cpp
+  src/core/scenario.cpp
   src/core/simulation.cpp
   src/core/step_equations.cpp
   src/core/suspension_loader.cpp
@@ -39,11 +41,14 @@ add_library(susp_core STATIC
   src/core/system.cpp
   src/core/telemetry.cpp
   src/core/templates.cpp
+  src/core/terrain.cpp
   src/core/terrain_loader.cpp
+  src/core/tire.cpp
   src/core/yaml_reader.cpp
   ${CMAKE_BINARY_DIR}/generated/embedded_templates.cpp)
 target_include_directories(susp_core PUBLIC src)
 target_link_libraries(susp_core PUBLIC susp_eigen yaml-cpp::yaml-cpp PRIVATE susp_warnings)
+target_include_directories(susp_core SYSTEM PRIVATE ${raylib_SOURCE_DIR}/src/external)  # stb_image.h
 # These headers are slow to parse, and nearly every file needs them.
 target_precompile_headers(susp_core PRIVATE
   <Eigen/Dense> <yaml-cpp/yaml.h> <map> <memory> <optional> <string> <vector>)
@@ -64,8 +69,10 @@ target_precompile_headers(susp_cli REUSE_FROM susp_core)
 if(SUSP_BUILD_VIEWER)
   add_library(susp_viewer STATIC
     src/viewer/render.cpp
+    src/viewer/run_view.cpp
     src/viewer/suspension_art.cpp
     src/viewer/sweep_view.cpp
+    src/viewer/terrain_art.cpp
     src/viewer/ui.cpp
     src/viewer/window.cpp)
   target_link_libraries(susp_viewer PUBLIC susp_core raylib PRIVATE susp_warnings)

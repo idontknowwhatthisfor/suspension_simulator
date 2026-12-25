@@ -43,7 +43,7 @@ forces:
   - {type: spring_damper, name: coilover, from: chassis.spring_chassis, to: rocker.spring_rocker,
      stiffness: 90000, free_length: 253, bump_damping: 3500, rebound_damping: 5500}
   - {type: bump_stop, from: chassis.spring_chassis, to: rocker.spring_rocker,
-     min_length: 218, max_length: 258, stiffness: 500000, damping: 3000}
+     min_length: 218, max_length: 258, stiffness: 800000, damping: 3000}
 
 wheel:
   body: upright

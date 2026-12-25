@@ -93,7 +93,7 @@ SuspensionArt::SuspensionArt(const Assembly& assembly) : assembly_(assembly) {
   for (size_t s = 0; s < assembly.suspensions.size(); ++s) {
     shapeChassis(static_cast<int>(s));
     const WheelSpec& w = assembly.wheels[static_cast<size_t>(assembly.suspensions[s].wheels[0])].spec;
-    const double rim = w.radius - std::min(0.36 * w.radius, 0.55 * w.width);
+    const double rim = w.radius - w.sidewall();
     wheels_.push_back({makeTire(w.radius, rim, w.width), makeRim(rim, w.width)});
   }
 }

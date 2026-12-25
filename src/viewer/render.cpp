@@ -119,6 +119,34 @@ Mesh makeCylinder() {
   return b.upload();
 }
 
+Mesh makeCone() {
+  MeshBuilder b;
+  constexpr int n = 20;
+  const Vec3 tip = Vec3::UnitY();
+  for (int i = 0; i < n; ++i) {
+    const double a0 = 2 * kPi * i / n, a1 = 2 * kPi * (i + 1) / n;
+    const Vec3 r0(std::cos(a0), 0, std::sin(a0)), r1(std::cos(a1), 0, std::sin(a1));
+    const Vec3 n0 = (r0 + tip).normalized(), n1 = (r1 + tip).normalized();
+    b.triangle({r0, tip, r1}, {n0, (n0 + n1).normalized(), n1});
+    b.triangle({Vec3::Zero(), r0, r1}, {-tip, -tip, -tip});
+  }
+  return b.upload();
+}
+
+Mesh makeBox() {
+  MeshBuilder b;
+  for (int axis = 0; axis < 3; ++axis) {
+    for (double side : {-1.0, 1.0}) {
+      const Vec3 n = side * Vec3::Unit(axis);
+      const Vec3 u = Vec3::Unit((axis + 1) % 3), v = n.cross(u);
+      const Vec3 p = n - u - v, q = n + u - v, r = n + u + v, s = n - u + v;
+      b.triangle({p, q, r}, {n, n, n});
+      b.triangle({p, r, s}, {n, n, n});
+    }
+  }
+  return b.upload();
+}
+
 Mesh makeSphere() {
   MeshBuilder b;
   constexpr int rings = 12, segments = 18;
@@ -292,7 +320,9 @@ Renderer::Renderer()
       ground_(makeMaterial(kGroundMain)),
       cylinder_(makeCylinder()),
       sphere_(makeSphere()),
-      helix_(makeHelix()) {
+      helix_(makeHelix()),
+      cone_(makeCone()),
+      box_(makeBox()) {
   solidEye_ = GetShaderLocation(solid_.shader, "eye");
   solidFog_ = GetShaderLocation(solid_.shader, "fog");
   groundEye_ = GetShaderLocation(ground_.shader, "eye");
@@ -307,6 +337,8 @@ Renderer::~Renderer() {
   UnloadMesh(cylinder_);
   UnloadMesh(sphere_);
   UnloadMesh(helix_);
+  UnloadMesh(cone_);
+  UnloadMesh(box_);
   UnloadMaterial(solid_);
   UnloadMaterial(ground_);
 }
@@ -354,6 +386,14 @@ void Renderer::rod(const Vec3& a, const Vec3& b, double radius, Color color) {
 
 void Renderer::ball(const Vec3& center, double radius, Color color) {
   draw(sphere_, alongY(center, center + Vec3(0, 0, radius), radius), color);
+}
+
+void Renderer::cone(const Vec3& base, const Vec3& tip, double radius, Color color) {
+  if ((tip - base).norm() > 1e-6) draw(cone_, alongY(base, tip, radius), color);
+}
+
+void Renderer::box(const Vec3& center, const Mat3& rotation, const Vec3& halfSize, Color color) {
+  mesh(box_, center, rotation, halfSize, color);
 }
 
 void Renderer::coil(const Vec3& a, const Vec3& b, double radius, Color color) {

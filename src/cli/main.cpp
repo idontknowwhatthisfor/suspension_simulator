@@ -26,11 +26,15 @@ Usage:
       --csv FILE       also save the results
       --view           show it moving in 3D, with charts
       --screenshot PNG save a picture of the 3D view instead; --at MM picks the position
-  susp_sim run <suspension> [options]    simulate it carrying a weight on a test rig
+  susp_sim run <suspension> [<terrain>] [options]
+                                         simulate it carrying a weight on a test rig
+      --speed V        driving speed in m/s (default 10 when there is a terrain)
+      --time S         length of the run (default: to the end of the terrain)
       --drop MM        let go from this height above its resting position
-      --time S         length of the run (default 5)
       --csv FILE       save the results; --rate N sets the rows per second (default 100)
       --step MS        time step (default 1)
+      --view           watch it live in 3D
+      --screenshot PNG save a picture of the 3D view instead; --at S picks the moment
 
 Files can also be named by a built-in template, e.g. 'susp_sim check macpherson'.
 )";

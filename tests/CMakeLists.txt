@@ -5,7 +5,9 @@ add_executable(susp_tests
   test_dynamics.cpp
   test_loader.cpp
   test_mobility.cpp
-  test_sweep.cpp)
+  test_rolling.cpp
+  test_sweep.cpp
+  test_terrain.cpp)
 target_link_libraries(susp_tests PRIVATE susp_cli susp_warnings Catch2::Catch2WithMain)
 target_precompile_headers(susp_tests PRIVATE
   <Eigen/Dense> <yaml-cpp/yaml.h> <catch2/catch_approx.hpp> <catch2/catch_test_macros.hpp>

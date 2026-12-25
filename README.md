@@ -31,12 +31,17 @@ rack instead, and `--view` to watch it move in 3D:
 ./build/susp_sim sweep my_car.yaml --view
 ```
 
-`run` simulates the suspension carrying a weight on a test rig. It finds the
-resting position first, and `--drop` lets go from above it:
+`run` drives the suspension over a terrain, carrying a weight on a test rig:
 
 ```bash
-./build/susp_sim run my_car.yaml --drop 50 --csv drop.csv
+./build/susp_sim template terrain rough_road > my_road.yaml
+./build/susp_sim run my_car.yaml my_road.yaml --speed 15 --view
+./build/susp_sim run my_car.yaml my_road.yaml --speed 15 --csv results.csv
 ```
+
+Terrains are built from layers: random roads of a given ISO 8608 class, bumps,
+steps, slopes, waves, potholes, ditches, heightmap pictures, measured road
+profiles and 3D models. `examples/every_layer.yaml` shows all of them.
 
 ## Test
 

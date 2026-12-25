@@ -1,5 +1,6 @@
 #include <filesystem>
 
+#include "viewer/run_view.hpp"
 #include "viewer/sweep_view.hpp"
 #include "viewer_robot.hpp"
 
@@ -83,5 +84,77 @@ TEST_CASE("the viewer saves pictures") {
 
     w.screenshot = "/no/such/folder/picture.png";
     CHECK_THROWS_AS(viewSweep(a, "test", {}, w, 0.03), std::runtime_error);
+  });
+}
+
+namespace {
+
+Scenario scenario(const std::string& design, const std::string& ground, double speed, double duration = 0) {
+  std::shared_ptr<const Terrain> t;
+  if (!ground.empty()) {
+    Diagnostics diag;
+    t = Terrain::build(terrain(ground), diag);
+    INFO(diag.toString());
+    REQUIRE(t);
+  }
+  Scenario::Options o;
+  o.speed = speed;
+  o.duration = duration;
+  return Scenario(suspensionTemplate(design), t, o);
+}
+
+}  // namespace
+
+TEST_CASE("the driving view runs, pauses, restarts and changes speed") {
+  withDisplay([] {
+    const Scenario s = scenario("macpherson", templateText("terrain", "speed_bumps"), 8);
+    RunViewState now;
+    std::vector<RunViewState> seen;
+    const auto note = [&] { seen.push_back(now); };
+    const float left = 0.5f * (1280 - 420), y = 800 - 88 + 25;  // see RunView::drawControls
+    Robot robot;
+    robot.wait(20).then(note)                               // 0: running
+        .key(KEY_SPACE).then(note).wait(5).then(note)       // 1, 2: paused
+        .click(left + 46, y).wait(10).then(note)            // 3: running again
+        .key(KEY_PERIOD).then(note)                         // 4: faster
+        .click(left + 195, y).click(left + 195, y).then(note)  // 5: slower
+        .click(left + 122, y).then(note)                    // 6: restarted
+        .key(KEY_W).key(KEY_F).key(KEY_V).then(note)        // 7: see-through wheels
+        .moveTo(600, 400).press().moveTo(700, 420).release().scroll(-2).wait(2);
+    viewRun(s, robot.options(), 0, &now);
+
+    REQUIRE(seen.size() == 8);
+    CHECK(seen[0].time > 0);
+    CHECK(seen[1].playing == false);
+    CHECK(seen[2].time == seen[1].time);
+    CHECK(seen[3].playing);
+    CHECK(seen[3].time > seen[2].time);
+    CHECK(seen[4].playbackRate == 2);
+    CHECK(seen[5].playbackRate == 0.5);
+    CHECK(seen[6].time < seen[5].time);
+    CHECK(seen[7].wheels == WheelStyle::SeeThrough);
+  });
+}
+
+TEST_CASE("the driving view stops at the end and can show every terrain") {
+  withDisplay([] {
+    RunViewState now;
+    viewRun(scenario("trailing_arm", "", 0, 0.05), Robot().wait(60).options(), 0, &now);
+    CHECK(now.finished);
+    CHECK(now.time == Approx(0.05).margin(0.002));
+
+    const auto path = std::filesystem::temp_directory_path() / "susp_sim_run_test.png";
+    for (const auto& name : templateNames("terrain")) {
+      INFO(name);
+      WindowOptions w;
+      w.width = 800;
+      w.height = 500;
+      w.screenshot = path.string();
+      viewRun(scenario("double_wishbone", templateText("terrain", name), 5), w, 0.5);
+      Image image = LoadImage(path.string().c_str());
+      CHECK(countColors(image) > 60);
+      UnloadImage(image);
+    }
+    std::filesystem::remove(path);
   });
 }

@@ -50,7 +50,7 @@ forces:
      stiffness: 90000, free_length: 466, bump_damping: 4000, rebound_damping: 7000}
   # Stops that end the travel: they press when the coilover gets this short or long.
   - {type: bump_stop, from: chassis.spring_top, to: lower_arm.spring_low,
-     min_length: 350, max_length: 432, stiffness: 400000, damping: 2000}
+     min_length: 350, max_length: 432, stiffness: 800000, damping: 2000}
   - {type: anti_roll_bar, at: lower_arm.arb_link, stiffness: 15000}
 
 wheel:

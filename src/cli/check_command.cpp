@@ -9,6 +9,7 @@
 #include "core/mobility.hpp"
 #include "core/suspension_loader.hpp"
 #include "core/sweep.hpp"
+#include "core/terrain.hpp"
 #include "core/terrain_loader.hpp"
 
 namespace susp {
@@ -102,7 +103,7 @@ void checkFile(const std::string& argument, Diagnostics& diag) {
     describeSuspension(*spec, mobility, measureDesign(assembly));
   } else if (kind == "terrain") {
     const auto spec = loadTerrain(*doc, diag);
-    if (!spec) return;
+    if (!spec || !Terrain::build(*spec, diag)) return;
     std::printf("%s: OK, terrain '%s'\n", argument.c_str(), spec->name.c_str());
     describeTerrain(*spec);
   } else {

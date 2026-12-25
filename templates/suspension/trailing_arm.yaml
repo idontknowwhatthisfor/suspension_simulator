@@ -33,7 +33,7 @@ forces:
   - {type: spring_damper, name: damper, from: chassis.damper_top, to: arm.damper_low,
      bump_damping: 1000, rebound_damping: 1700}
   - {type: bump_stop, from: chassis.spring_top, to: arm.spring_low,
-     min_length: 265, max_length: 378, stiffness: 200000, damping: 1000}
+     min_length: 265, max_length: 378, stiffness: 500000, damping: 1000}
   - {type: anti_roll_bar, at: arm.arb_link, stiffness: 8000}
 
 wheel:

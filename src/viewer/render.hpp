@@ -72,6 +72,8 @@ class Renderer {
 
   void rod(const Vec3& a, const Vec3& b, double radius, Color color);
   void ball(const Vec3& center, double radius, Color color);
+  void cone(const Vec3& base, const Vec3& tip, double radius, Color color);
+  void box(const Vec3& center, const Mat3& rotation, const Vec3& halfSize, Color color);
   // A helical spring filling the space between two points.
   void coil(const Vec3& a, const Vec3& b, double radius, Color color);
   void mesh(const Mesh& mesh, const Vec3& position, const Mat3& rotation, const Vec3& scale,
@@ -84,7 +86,7 @@ class Renderer {
   void draw(const Mesh& mesh, const Matrix& transform, Color color);
 
   Material solid_{}, ground_{};
-  Mesh cylinder_{}, sphere_{}, helix_{};
+  Mesh cylinder_{}, sphere_{}, helix_{}, cone_{}, box_{};
   int solidEye_, solidFog_, groundEye_, groundFog_;
   int shadowCount_, shadowPlace_, shadowShape_, gridSize_;
 };

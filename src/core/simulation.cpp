@@ -40,7 +40,10 @@ Simulation::Simulation(Assembly assembly, std::shared_ptr<const Ground> ground, 
   state_.poses = assembly_.system.designPoses();
   state_.velocity = VecX::Zero(bodyVelocities_ + static_cast<int>(wheels));
   state_.wheelAngle.assign(wheels, 0.0);
+  state_.slip.resize(wheels);
   wheels_.resize(wheels);
+  frames_.resize(wheels);
+  for (const auto& w : assembly_.wheels) probes_.emplace_back(w.spec.radius, w.spec.width);
   impulse_ = jointForces_ = VecX::Zero(countRows(constraints_));
   refresh();
 }
@@ -61,7 +64,7 @@ Vec3 Simulation::acceleration(int body) const {
   return (state_.velocity - velocityBefore_).segment<3>(at) / h_;
 }
 
-void Simulation::applyWheels() {
+void Simulation::applyWheels(StepEquations::Purpose purpose) {
   for (size_t i = 0; i < assembly_.wheels.size(); ++i) {
     const WheelMount& w = assembly_.wheels[i];
     const Pose& pose = state_.poses[static_cast<size_t>(w.center.body)];
@@ -69,28 +72,103 @@ void Simulation::applyWheels() {
     const Vec3 axle = pose.R * w.axis;
     const int index = static_cast<int>(i);
     WheelOutput& out = wheels_[i];
-    out.contact = ground_->contact(center, axle, w.spec.radius, w.spec.width);
-    out.load = 0;
-    out.force.setZero();
+    WheelFrame& frame = frames_[i];
+    out = {};
+    frame.gripping = false;
+    out.contact = probes_[i].find(*ground_, center, axle);
     equations_.addGyroscope(w.center.body, w.spec.spinInertia * equations_.spin(index) * axle);
     if (out.contact.depth <= 0) continue;
 
+    // Vertical spring and damper of the tire.
     const Vec3& n = out.contact.normal;
-    const double approach = -n.dot(equations_.pointVelocity(w.center.body, center));
     const TireSpec& tire = w.spec.tire;
-    out.load = std::max(0.0, tire.stiffness * out.contact.depth + tire.damping * approach);
+    const Vec3 travel = equations_.pointVelocity(w.center.body, center);
+    double stiffness = 0;
+    const double squash = squashForce(w.spec, out.contact.depth, &stiffness);
+    out.load = std::max(0.0, squash - tire.damping * n.dot(travel));
     if (out.load == 0) continue;
     out.force = out.load * n;
+    frame.map = equations_.wheelMap(w.center.body, index, center, axle, out.contact.point);
+    // Nothing holds a free wheel at rest, so the static solver keeps it still.
+    if (purpose == StepEquations::Purpose::Balance) frame.map.spin.setZero();
     const Mat3 along = n * n.transpose();
-    equations_.addWheelForce(w.center.body, index, center, axle, out.contact.point, out.force,
-                             -tire.stiffness * along, -tire.damping * along, 0.5);
+    equations_.addWheelForce(frame.map, out.force, -stiffness * along, -tire.damping * along, 0.5);
+    if (purpose == StepEquations::Purpose::Balance) continue;  // at rest there is no grip to find
+
+    // Grip in the plane of the road.
+    frame.gripping = true;
+    frame.forward = axle.cross(n).normalized();
+    frame.left = n.cross(frame.forward);
+    const Vec3 slide = frame.map.velocity(state_.velocity);
+    TireInput& in = frame.input;
+    in.load = out.load;
+    in.surface = out.contact.friction;
+    in.lean = -std::asin(std::clamp(axle.dot(n), -1.0, 1.0));
+    in.rolling = std::abs(frame.forward.dot(travel));
+    in.slideX = frame.forward.dot(slide);
+    in.slideY = frame.left.dot(slide);
+    in.timeStep = h_;
+    const TireGrip grip = evaluateGrip(tire, state_.slip[i], in);
+    out.gripX = grip.x;
+    out.gripY = grip.y;
+    const Vec3 force = grip.x * frame.forward + grip.y * frame.left;
+    out.force += force;
+    Eigen::Matrix<double, 3, 2> plane;
+    plane << frame.forward, frame.left;
+    equations_.addWheelForce(frame.map, force, Mat3::Zero(), plane * grip.perSlide * plane.transpose(), 1);
+
+    // Rolling resistance slows the wheel's spin.
+    const double spin = equations_.spin(index);
+    const double drag = tire.rollingResistance * out.load * (w.spec.radius - out.contact.depth);
+    const double turning = std::tanh(spin);
+    equations_.addSpinTorque(index, kGround, axle, -drag * turning, -drag * (1 - turning * turning), 1);
   }
+}
+
+// Carries the slip of each tire over to the next step.
+void Simulation::finishWheels() {
+  for (size_t i = 0; i < frames_.size(); ++i) {
+    WheelFrame& f = frames_[i];
+    if (!f.gripping) {
+      state_.slip[i] = {};  // the tread springs back as soon as it leaves the ground
+      continue;
+    }
+    const Vec3 slide = f.map.velocity(state_.velocity);
+    f.input.slideX = f.forward.dot(slide);
+    f.input.slideY = f.left.dot(slide);
+    state_.slip[i] = advanceSlip(assembly_.wheels[i].spec.tire, state_.slip[i], f.input);
+  }
+}
+
+void Simulation::placeAt(double x, double y) {
+  const Vec3 shift(x, y, ground_->height(x, y));
+  for (size_t b = 0; b < state_.poses.size(); ++b) {
+    if (assembly_.system.offset(static_cast<int>(b)) >= 0) state_.poses[b].p += shift;
+  }
+  if (assembly_.guide) assembly_.guide->position += shift;
+  refresh();
+}
+
+void Simulation::setSpeed(double speed) {
+  if (assembly_.guide) assembly_.guide->velocity = Vec3(speed, 0, 0);
+  state_.velocity.setZero();
+  for (size_t b = 0; b < state_.poses.size(); ++b) {
+    const int at = assembly_.system.offset(static_cast<int>(b));
+    if (at >= 0) state_.velocity[at] = speed;
+  }
+  for (size_t i = 0; i < assembly_.wheels.size(); ++i) {
+    const double radius = assembly_.wheels[i].spec.radius - wheels_[i].contact.depth;
+    state_.velocity[bodyVelocities_ + static_cast<int>(i)] = speed / radius;
+    state_.slip[i] = {};
+  }
+  velocityBefore_ = state_.velocity;
+  refresh();
 }
 
 void Simulation::assemble(StepEquations::Purpose purpose, double h) {
   equations_.begin(assembly_.system, spinInertias_, state_.poses, state_.velocity, gravity, h, purpose);
   applyForceElements(assembly_, state_.poses, equations_, forces_);
-  applyWheels();
+  applyWheels(purpose);
 }
 
 void Simulation::refresh() {
@@ -186,6 +264,7 @@ void Simulation::step() {
                   state_.time);
     throw std::runtime_error(text);
   }
+  finishWheels();
   for (size_t i = 0; i < assembly_.wheels.size(); ++i) {
     const WheelMount& w = assembly_.wheels[i];
     const Vec3 axle = state_.poses[static_cast<size_t>(w.center.body)].R * w.axis;
@@ -257,6 +336,12 @@ SettleResult Simulation::settle() {
     stack();
     h = std::clamp(h * (result.imbalance > 2 * before ? 0.4 : 1.5), kMinStep, 2.0);
     before = result.imbalance;
+  }
+  // On jagged ground the last few newtons may never settle, because the push
+  // changes direction from one spoke to the next. That is still at rest.
+  if (result.imbalance < 1e-3 * weight && now_.error.size() &&
+      now_.error.lpNorm<Eigen::Infinity>() < 1e-6) {
+    result.converged = true;
   }
   impulse_ = jointForces_ * h_;
   velocityBefore_ = state_.velocity;

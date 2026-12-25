@@ -137,27 +137,31 @@ void StepEquations::addAlong(const std::vector<Part>& parts, double force, doubl
   }
 }
 
-void StepEquations::addWheelForce(int body, int wheel, const Vec3& center, const Vec3& axle,
-                                  const Vec3& p, const Vec3& force, const Mat3& dFdx, const Mat3& dFdv,
-                                  double theta) {
-  const int at = system_->offset(body), spinAt = bodyVelocities_ + wheel;
-  if (at < 0) return;
+StepEquations::WheelMap StepEquations::wheelMap(int body, int wheel, const Vec3& center,
+                                                const Vec3& axle, const Vec3& p) const {
   const Pose& pose = (*poses_)[static_cast<size_t>(body)];
   const Vec3 arm = p - center;
-  Row3 map;
-  map.leftCols<3>().setIdentity();
-  map.rightCols<3>() =
+  WheelMap map;
+  map.bodyAt = system_->offset(body);
+  map.spinAt = bodyVelocities_ + wheel;
+  map.body.leftCols<3>().setIdentity();
+  map.body.rightCols<3>() =
       -(skew(center - pose.p) + skew(arm) * (Mat3::Identity() - axle * axle.transpose())) * pose.R;
-  const Vec3 spinMap = axle.cross(arm);
-  const Vec3 velocity = map * velocity_->segment<6>(at) + spinMap * spin(wheel);
-  const Vec3 impulse = forceWeight() * force + carryWeight(theta) * (dFdx * velocity);
+  map.spin = axle.cross(arm);
+  return map;
+}
+
+void StepEquations::addWheelForce(const WheelMap& map, const Vec3& force, const Mat3& dFdx,
+                                  const Mat3& dFdv, double theta) {
+  const int at = map.bodyAt, spinAt = map.spinAt;
+  const Vec3 impulse = forceWeight() * force + carryWeight(theta) * (dFdx * map.velocity(*velocity_));
   const Mat3 coupling = velocityWeight(theta) * dFdv + positionWeight(theta) * dFdx;
-  rhs_.segment<6>(at) += map.transpose() * impulse;
-  rhs_[spinAt] += spinMap.dot(impulse);
-  matrix_.block<6, 6>(at, at) -= map.transpose() * coupling * map;
-  matrix_.block<6, 1>(at, spinAt) -= map.transpose() * coupling * spinMap;
-  matrix_.block<1, 6>(spinAt, at) -= spinMap.transpose() * coupling * map;
-  matrix_(spinAt, spinAt) -= spinMap.dot(coupling * spinMap);
+  rhs_.segment<6>(at) += map.body.transpose() * impulse;
+  rhs_[spinAt] += map.spin.dot(impulse);
+  matrix_.block<6, 6>(at, at) -= map.body.transpose() * coupling * map.body;
+  matrix_.block<6, 1>(at, spinAt) -= map.body.transpose() * coupling * map.spin;
+  matrix_.block<1, 6>(spinAt, at) -= map.spin.transpose() * coupling * map.body;
+  matrix_(spinAt, spinAt) -= map.spin.dot(coupling * map.spin);
 }
 
 void StepEquations::addSpinTorque(int wheel, int reaction, const Vec3& axle, double torque,

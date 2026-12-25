@@ -2,6 +2,7 @@
 // See docs/suspension-format.md for the file format itself.
 #pragma once
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <string>
@@ -106,6 +107,9 @@ struct WheelSpec {
   bool driveReactsOnBody = false;  // live axle: drive torque reacts on the wheel's body
   TireSpec tire;
   int line = 0;
+
+  // Height of the rubber between rim and road, for a typical tire this size.
+  double sidewall() const { return std::min(0.36 * radius, 0.55 * width); }
 };
 
 struct SuspensionSpec {
