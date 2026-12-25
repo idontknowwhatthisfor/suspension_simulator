@@ -14,8 +14,7 @@ Here it is rebuilt from the published numbers and put through the same tests.
 | Hard stop from 33 km/h | How it rocks after stopping: three swings | 0.33, −0.15, 0.06 g | 0.33, −0.14, 0.06 g |
 | Full throttle, then brakes | Pitch, nose up and nose down | 1.6°, 1.6° | 1.7°, 1.7° |
 | NATO lane change at 50 km/h | How far the body leans, right and left | 2.2°, 2.0° | 1.8°, 1.7° |
-| Steering at full lock | Turning circle between walls | 15.5 m | 15.4 m |
-| 30 m circle | Extra steering needed at 0.5 g | 7.5% | 8.5% |
+| 30 m circle | Extra steering needed at 0.5 g | 8% | 9% |
 | 4 inch half-round, 8 to 48 km/h | Peak jolt at the driver's seat | 0.67 to 1.05 g | 0.61 to 0.84 g |
 | 8 inch half-round at 35 km/h | The same | 2.5 g | 2.1 g |
 | 10 inch half-round at 29 km/h | The same | 2.5 g | 2.5 g |
@@ -47,15 +46,19 @@ picture above. The others show an obstacle and the lane change in 3D.
 
 ## What it was given
 
-- **Design data:** joint positions, masses, springs, dampers, stops, the anti-roll bar
-  and measurements of the tires.
+- **Design data:** joint positions, masses, springs, dampers, stops, the anti-roll bar,
+  the outline of the body and measurements of the tires.
 - **What the driver did:** the recorded speeds, and a brake pedal that gives the 0.68 g
   the anti-lock brakes reached. The steering in the lane change was not published, so
   it was found by trial until the truck turned at the recorded rate.
+- **The steering stops.** Where they are is not published, so they were set to give the
+  real turning circle of 15.5 m between walls. The professional simulators were allowed
+  to do the same.
 
 Everything in the tables is the simulator's answer. The design numbers were not tuned here
 to improve it. The model was finished before the steering angles and the 2.5 g speeds were
-known, and has not been changed since.
+known. Since then only the steering stops and the outline of the body have changed, which
+moved no figure in the tables by more than 1%.
 
 ## Where it is wrong
 
@@ -77,24 +80,31 @@ because the simulated truck steers wrongly:
 
 - **Its wheels point the right way.** A truck this long needs its front wheels at 6.3° on
   average to drive that circle, and that is where they are. The arm's length only turns
-  the linkage's movement into an angle. Of the other tests, only the turning circle at
-  full lock depends on it.
+  the linkage's movement into an angle.
 - **Nothing else matters enough.** Softer or stiffer tires, less grip, a body 30 mm
   higher or lower, wheels toed in by 1° and any front suspension joint moved by 10 mm
   change the arm's angle by about 4% at most. Driving a circle of 24 m instead of 30 m
   would explain it, but a recording of this test in the thesis shows 32.5 m.
-- **The 250 mm looks like a stand-in.** It is a round number among joints given to a
-  hundredth of a millimetre, and the arm's mass, thickness and inertia are the same as in
-  [Chrono's Humvee](https://github.com/projectchrono/chrono/blob/main/src/chrono_models/vehicle/hmmwv/steering/HMMWV_PitmanArm.cpp).
 
-An arm of about 200 mm would stand at 6.3°. That is the most likely explanation: three
-of the professional simulators, whose makers were given the truck's data, got 5.4° to 6.4°.
+Two tests of the real truck say that 250 mm is too long:
 
-One measurement does not fit it. In another of NATO's tests the real arm stops at 27° on
-average, and there a 200 mm arm would turn the truck in 17 to 18 m between walls, not
-15.5 m. An arm of 240 to 260 mm would fit both tests if the real linkage had 4 to 6 mm of
-free play. So the length stays open, and the table compares only how much the steering
-grows with speed, which does not depend on it.
+| What was measured | Arm length that fits |
+|---|---|
+| The arm stands at 6.3° on a slow 30 m circle | 202 mm |
+| The arm stops at 27°, and at full lock the truck turns in 15.5 m between walls | 232 mm |
+
+It does not look like a measured length either. It is a round number among joints given
+to a hundredth of a millimetre, and the arm's mass, thickness and inertia are the same as
+in [Chrono's Humvee](https://github.com/projectchrono/chrono/blob/main/src/chrono_models/vehicle/hmmwv/steering/HMMWV_PitmanArm.cpp).
+
+The two lengths should be equal, so the real one is still open, somewhere from 200 to
+240 mm. A 240 mm arm would fit both tests if the real linkage had 4 mm of free play. The
+professional simulators, whose makers were given the truck's data, do not settle it. Three
+of them published the arm's angle at low speed, and their 5.4° to 6.4° takes an arm of 200
+to 235 mm.
+
+So the table at the top compares only how much the steering grows with speed, which does
+not depend on the arm's length.
 
 ## The two sources disagree
 
@@ -132,15 +142,11 @@ error over obstacles, against each source:
 - **The anti-roll bar** is the least certain design number: Project Chrono also holds an
   unused value 6.7 times stiffer. The lane change supports the one used here. With the
   other, the body would lean less than half as far as it really did.
-- **The turning circle is a weak test.** Project Chrono
-  [revised the angle at full lock](https://github.com/projectchrono/chrono/commit/cc83e3c4c6251ef6c39c03802037edfa952c0875)
-  after turning tests, and which corner of the body touches the wall is a guess here. If
-  the outer front tire touched first, the circle would be 14.5 m.
 - **The tire pressure** over obstacles is 40 psi according to the thesis. NATO's report
   does not give it.
 - **Estimated, because not published:** the tires' rolling resistance and relaxation
-  length (typical for trucks), and a front overhang of 850 mm. A relaxation length of
-  300 or 600 mm instead of 450 mm moves the swings after the stop by about 0.03 g.
+  length (typical for trucks). A relaxation length of 300 or 600 mm instead of 450 mm
+  moves the swings after the stop by about 0.03 g.
 
 The recorded curves in `measured` were traced from printed charts, so they are good to
 about the width of a line.
@@ -148,8 +154,9 @@ about the width of a line.
 ## Sources
 
 - **Design data:** [Project Chrono](https://github.com/projectchrono/chrono/tree/main/src/chrono_models/vehicle/feda),
-  FEDA vehicle model and [tire files](https://github.com/projectchrono/chrono/tree/main/data/vehicle/feda/tires),
-  under the license below.
+  FEDA vehicle model, [tire files](https://github.com/projectchrono/chrono/tree/main/data/vehicle/feda/tires)
+  and [3D shape of the body](https://github.com/projectchrono/chrono/tree/main/data/vehicle/feda/meshes),
+  which was made from the CAD files. All are under the license below.
 - **NATO's report:** STO technical report CDT-308, [Cooperative Demonstration of
   Technology](https://www.mtu.edu/cdt/downloadable-materials/cdt-final-report.docx) (115 MB),
   hosted by Michigan Technological University, whose Keweenaw Research Center ran the

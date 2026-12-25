@@ -33,11 +33,11 @@ axles:
       rolling_resistance: 0.008
   - {name: rear, suspension: rear.yaml, x: -3302, drive_share: 1, brake_share: 35, tire: *soft}
 
-steering: {rack_travel: 115.4}
+steering: {rack_travel: 105.9}
 engine: {max_wheel_torque: 18250, max_power: 134000}
 brakes: {max_wheel_torque: 32000}
 
-body: {size: [5200, 2300, 2100], front_overhang: 850, clearance: 320}
+body: {size: [5154, 2142, 2152], front_overhang: 814, clearance: 420}
 
 sensors:
   - {name: driver_seat, at: [-1350, 520, 1508.7], filter: 30}

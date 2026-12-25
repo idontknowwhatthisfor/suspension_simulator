@@ -22,15 +22,17 @@ axles:
   - {name: front, suspension: front.yaml, x: 0,     steered: true, drive_share: 1, brake_share: 65}
   - {name: rear,  suspension: rear.yaml,  x: -3302, drive_share: 1, brake_share: 35}
 
-# Full lock as in Project Chrono's files, where a 250 mm steering arm turns 27.5
-# degrees. That length looks like a stand-in: see "The steering arm" in README.md.
-steering: {rack_travel: 115.4}
+# Not published, so set to give the real turning circle of 15.5 m between walls.
+steering: {rack_travel: 105.9}
+
 # From the published engine curve: 700 N m through first gear (5.34) and the
 # final drive (4.88), and 134 kW left at the wheels.
 engine: {max_wheel_torque: 18250, max_power: 134000}
 brakes: {max_wheel_torque: 32000}
 
-body: {size: [5200, 2300, 2100], front_overhang: 850, clearance: 320}
+# Measured on the maker's 3D shape. The clearance is that of the front tow hooks;
+# between the wheels the floor is at 325 mm and the skid plate at 252 mm.
+body: {size: [5154, 2142, 2152], front_overhang: 814, clearance: 420}
 
 # The test truck had an accelerometer at the base of the driver's seat. Its
 # signal was filtered at 30 Hz, as the test procedure asks.

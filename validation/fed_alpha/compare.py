@@ -10,6 +10,7 @@ import bisect
 import csv
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -87,25 +88,25 @@ def linkage(sim, sideways, radius=30):
     def curvature(steer):
         handle, plan = tempfile.mkstemp(suffix=".yaml")
         with os.fdopen(handle, "w") as f:
-            f.write(f"version: 1\nkind: maneuver\nname: circle\nspeed: {speed}\nduration: 7\nsteer: [[0.3, 0], [1.5, {steer}]]\n")
+            f.write(f"version: 1\nkind: maneuver\nname: circle\nspeed: {speed}\nduration: 10\nsteer: [[0.3, 0], [1.5, {steer}]]\n")
         try:
             run = simulate(sim, TRUCK, "--maneuver", plan, "--step", "2", "--rate", "50")
         finally:
             os.remove(plan)
-        turning, forwards = (within(run["time_s"], run[c], 5, 7) for c in ("yaw_rate_degps", "speed_kmh"))
+        turning, forwards = (within(run["time_s"], run[c], 8, 10) for c in ("yaw_rate_degps", "speed_kmh"))
         return math.radians(sum(turning)) / (sum(forwards) / 3.6)
 
-    (a, turn_a), (b, turn_b) = ((s, curvature(s)) for s in (0.2, 0.3))
-    for _ in range(2):
-        c = a + (1 / radius - turn_a) * (b - a) / (turn_b - turn_a)
-        (a, turn_a), (b, turn_b) = (b, turn_b), (c, curvature(c))
-    return b * 115.4  # mm at full lock
+    low, high = 0.22, 0.23  # shares of full lock, so close to the answers that a straight line through them will do
+    turn_low, turn_high = curvature(low), curvature(high)
+    steer = low + (1 / radius - turn_low) * (high - low) / (turn_high - turn_low)
+    with open(os.path.join(HERE, TRUCK)) as f:
+        return steer * float(re.search(r"rack_travel: ([\d.]+)", f.read())[1])  # mm at full lock
 
 
 def turning_circle(sim):
     """Diameter of the circle swept by the outer front corner of the body."""
     run = simulate(sim, TRUCK, "--maneuver", os.path.join(HERE, "full_lock.yaml"), "--step", "2", "--rate", "20")
-    corner = (1.914 + 0.850, -1.150)  # m from the body's centre of mass
+    corner = (1.914 + 0.383, -0.961 - 0.009)  # m from the body's centre of mass: the front fender, which touches first
     xs, ys = [], []
     for t, x, y, heading in zip(run["time_s"], run["x_m"], run["y_m"], run["heading_deg"]):
         if t > 4:
@@ -207,7 +208,7 @@ def main():
         [math.sin(math.radians(abs(a))) for g, a in zip(test["accel_y_g"], test["arm_deg"]) if low < abs(g) < high]
         for low, high in ((0.02, 0.1), (0.46, 0.54))))
     row("extra steering needed at 0.5 g, 30 m circle", 100 * (fast / slow - 1), 100 * (hard / gentle - 1), "%", 4)
-    row("turning circle between walls", 15.53, circle, "m", 0.4)
+    row("turning circle, used to set the steering stops", 15.53, circle, "m", 0.2)
     print(f"  length of steering arm that fits the slow 30 m circle: {gentle / slow:.0f} mm")
 
     if args.chart:
