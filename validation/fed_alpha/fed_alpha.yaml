@@ -22,7 +22,9 @@ axles:
   - {name: front, suspension: front.yaml, x: 0,     steered: true, drive_share: 1, brake_share: 65}
   - {name: rear,  suspension: rear.yaml,  x: -3302, drive_share: 1, brake_share: 35}
 
-steering: {rack_travel: 115.4}    # a 250 mm steering arm turned 27.5 degrees
+# Full lock as in Project Chrono's files, where a 250 mm steering arm turns 27.5
+# degrees. That length looks like a stand-in: see "The steering arm" in README.md.
+steering: {rack_travel: 115.4}
 # From the published engine curve: 700 N m through first gear (5.34) and the
 # final drive (4.88), and 134 kW left at the wheels.
 engine: {max_wheel_torque: 18250, max_power: 134000}

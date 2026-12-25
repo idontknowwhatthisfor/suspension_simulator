@@ -80,8 +80,8 @@ def limiting_speed(sim, inches, limit=2.5, fastest=60):
     return 0.5 * (low + high)
 
 
-def steering_arm(sim, sideways, radius=30):
-    """Angle (deg) of the steering arm that holds a circle at a sideways acceleration (g)."""
+def linkage(sim, sideways, radius=30):
+    """How far (mm) the steering linkage moves to hold a circle at a sideways acceleration (g)."""
     speed = math.sqrt(sideways * 9.81 * radius)
 
     def curvature(steer):
@@ -99,7 +99,7 @@ def steering_arm(sim, sideways, radius=30):
     for _ in range(2):
         c = a + (1 / radius - turn_a) * (b - a) / (turn_b - turn_a)
         (a, turn_a), (b, turn_b) = (b, turn_b), (c, curvature(c))
-    return math.degrees(math.asin(b * 115.4 / 250))  # mm the linkage moves, and length of the arm
+    return b * 115.4  # mm at full lock
 
 
 def turning_circle(sim):
@@ -136,7 +136,7 @@ def main():
             return pool.submit(simulate, args.sim, TRUCK, "--maneuver", os.path.join(HERE, name + ".yaml"), *more)
         waiting = {"launch": later("launch", "--step", "2"), "lane_change": later("lane_change"), "stop": later("stop")}
         circle = pool.submit(turning_circle, args.sim)
-        gentle, hard = (pool.submit(steering_arm, args.sim, g) for g in (0.05, 0.5))
+        gentle, hard = (pool.submit(linkage, args.sim, g) for g in (0.05, 0.5))
         bumps, limits = measured["half_rounds"], measured["half_round_limits"]
         speeds = pool.map(lambda inches: limiting_speed(args.sim, inches), limits["height_in"])
         jolts = pool.map(lambda case: half_round(args.sim, *case), zip(limits["height_in"], limits["test"]))
@@ -200,12 +200,15 @@ def main():
         problems.append("shape of the lean")
 
     heading("Steering")
-    test = [(g, a) for g, a in zip(measured["cornering"]["accel_y_g"], measured["cornering"]["arm_deg"])]
-    arm = [sum(abs(a) for g, a in test if low < abs(g) < high) / sum(low < abs(g) < high for g, _ in test)
-           for low, high in ((0.02, 0.1), (0.46, 0.54))]
-    row("steering arm on a 30 m circle, slowly", arm[0], gentle, "deg", 1.4)
-    row("extra steering needed at 0.5 g", arm[1] - arm[0], hard - gentle, "deg", 0.3)
+    test = measured["cornering"]
+    # The linkage moves by the sine of the arm's angle, times the arm's length. That length is not published (see
+    # README.md), so compare only how much the movement grows.
+    slow, fast = (sum(sines) / len(sines) for sines in (
+        [math.sin(math.radians(abs(a))) for g, a in zip(test["accel_y_g"], test["arm_deg"]) if low < abs(g) < high]
+        for low, high in ((0.02, 0.1), (0.46, 0.54))))
+    row("extra steering needed at 0.5 g, 30 m circle", 100 * (fast / slow - 1), 100 * (hard / gentle - 1), "%", 4)
     row("turning circle between walls", 15.53, circle, "m", 0.4)
+    print(f"  length of steering arm that fits the slow 30 m circle: {gentle / slow:.0f} mm")
 
     if args.chart:
         from chart import draw  # beside this file

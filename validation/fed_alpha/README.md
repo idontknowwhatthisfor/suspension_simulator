@@ -15,8 +15,7 @@ Here it is rebuilt from the published numbers and put through the same tests.
 | Full throttle, then brakes | Pitch, nose up and nose down | 1.6°, 1.6° | 1.7°, 1.7° |
 | NATO lane change at 50 km/h | How far the body leans, right and left | 2.2°, 2.0° | 1.8°, 1.7° |
 | Steering at full lock | Turning circle between walls | 15.5 m | 15.4 m |
-| 30 m circle | Extra steering needed at 0.5 g | 0.5° | 0.4° |
-| 30 m circle, slowly | Angle of the steering arm | 6.3° | 5.1° |
+| 30 m circle | Extra steering needed at 0.5 g | 7.5% | 8.5% |
 | 4 inch half-round, 8 to 48 km/h | Peak jolt at the driver's seat | 0.67 to 1.05 g | 0.61 to 0.84 g |
 | 8 inch half-round at 35 km/h | The same | 2.5 g | 2.1 g |
 | 10 inch half-round at 29 km/h | The same | 2.5 g | 2.5 g |
@@ -54,8 +53,8 @@ picture above. The others show an obstacle and the lane change in 3D.
   the anti-lock brakes reached. The steering in the lane change was not published, so
   it was found by trial until the truck turned at the recorded rate.
 
-Everything in the tables is the simulator's answer. The design numbers were not tuned to
-improve it. The model was finished before the steering angles and the 2.5 g speeds were
+Everything in the tables is the simulator's answer. The design numbers were not tuned here
+to improve it. The model was finished before the steering angles and the 2.5 g speeds were
 known, and has not been changed since.
 
 ## Where it is wrong
@@ -65,13 +64,37 @@ known, and has not been changed since.
   felt at 35 km/h is never reached. Over 12 inches they are 14% too harsh. Hits like
   these squeeze the tires with twice the load they were measured at, and move the
   dampers over four times as fast, so the design data itself is a guess there.
-- **The steering arm turns 19% less than the real one** for the same circle. The cause
-  is not known. It is there even at a crawl, so it is not the tires, and yet the turning
-  circle at full lock is right. The other tests do not depend on it.
 - **The body leans 15 to 17% too little** in the lane change.
 - **Pitch during the long acceleration: the real nose stays up to 0.4° higher.** The
   truck was driven both up and down a slightly sloping road, and its sensor would have
   shown that slope as well.
+
+## The steering arm
+
+On a slow 30 m circle the real truck's steering arm stands at 6.3°. With the 250 mm arm
+from Project Chrono's files, the simulated one would stand at 5.1°, 19% less. That is not
+because the simulated truck steers wrongly:
+
+- **Its wheels point the right way.** A truck this long needs its front wheels at 6.3° on
+  average to drive that circle, and that is where they are. The arm's length only turns
+  the linkage's movement into an angle. Of the other tests, only the turning circle at
+  full lock depends on it.
+- **Nothing else matters enough.** Softer or stiffer tires, less grip, a body 30 mm
+  higher or lower, wheels toed in by 1° and any front suspension joint moved by 10 mm
+  change the arm's angle by about 4% at most. Driving a circle of 24 m instead of 30 m
+  would explain it, but a recording of this test in the thesis shows 32.5 m.
+- **The 250 mm looks like a stand-in.** It is a round number among joints given to a
+  hundredth of a millimetre, and the arm's mass, thickness and inertia are the same as in
+  [Chrono's Humvee](https://github.com/projectchrono/chrono/blob/main/src/chrono_models/vehicle/hmmwv/steering/HMMWV_PitmanArm.cpp).
+
+An arm of about 200 mm would stand at 6.3°. That is the most likely explanation: three
+of the professional simulators, whose makers were given the truck's data, got 5.4° to 6.4°.
+
+One measurement does not fit it. In another of NATO's tests the real arm stops at 27° on
+average, and there a 200 mm arm would turn the truck in 17 to 18 m between walls, not
+15.5 m. An arm of 240 to 260 mm would fit both tests if the real linkage had 4 to 6 mm of
+free play. So the length stays open, and the table compares only how much the steering
+grows with speed, which does not depend on it.
 
 ## The two sources disagree
 
@@ -109,6 +132,10 @@ error over obstacles, against each source:
 - **The anti-roll bar** is the least certain design number: Project Chrono also holds an
   unused value 6.7 times stiffer. The lane change supports the one used here. With the
   other, the body would lean less than half as far as it really did.
+- **The turning circle is a weak test.** Project Chrono
+  [revised the angle at full lock](https://github.com/projectchrono/chrono/commit/cc83e3c4c6251ef6c39c03802037edfa952c0875)
+  after turning tests, and which corner of the body touches the wall is a guess here. If
+  the outer front tire touched first, the circle would be 14.5 m.
 - **The tire pressure** over obstacles is 40 psi according to the thesis. NATO's report
   does not give it.
 - **Estimated, because not published:** the tires' rolling resistance and relaxation
@@ -126,10 +153,10 @@ about the width of a line.
 - **NATO's report:** STO technical report CDT-308, [Cooperative Demonstration of
   Technology](https://www.mtu.edu/cdt/downloadable-materials/cdt-final-report.docx) (115 MB),
   hosted by Michigan Technological University, whose Keweenaw Research Center ran the
-  tests in 2018. Table 3 and figures 4, 7, 11 and 15.
+  tests in 2018. Table 3 and figures 4, 7, 11, 12 and 15.
 - **The thesis:** L. S. Kjellberg, [Modelling, simulation and analysis of multi-wheeled
   military vehicles](https://kth.diva-portal.org/smash/get/diva2:1900908/FULLTEXT01.pdf),
-  KTH Royal Institute of Technology, 2024. Figures 6 to 8 and 11, tables 2 and 3.
+  KTH Royal Institute of Technology, 2024. Figures 6 to 9 and 11, tables 2 and 3.
 
 ### License of the design data
 
