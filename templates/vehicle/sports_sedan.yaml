@@ -1,0 +1,36 @@
+# Rear-wheel-drive car: double wishbones in front, multilink behind.
+#
+# HOW A VEHICLE FILE WORKS
+# A vehicle is a chassis on two or more axles. Each axle names a suspension
+# file (relative to this one) or a built-in template, and says where it goes.
+#
+# Axes: x forward, y left, z up. The origin is on the ground, midway between
+# the front wheels, so the rear axle has a negative x. Lengths are in mm,
+# everything else in SI units (N, kg, s).
+
+version: 1
+kind: vehicle
+name: sports_sedan
+
+chassis:                        # everything the suspension carries
+  mass: 1400                    # kg, without wheels and suspension arms
+  com: [-1350, 0, 540]
+  inertia: [480, 2100, 2350]    # kg m^2 about the centre of mass: roll, pitch, yaw
+
+axles:
+  - name: front
+    suspension: double_wishbone
+    x: 0
+    steered: true
+    brake_share: 0.65           # shares are relative between the axles
+  - name: rear
+    suspension: multilink
+    x: -2700
+    drive_share: 1              # 1 and 1 on both axles would be four-wheel drive
+    brake_share: 0.35
+
+steering: {rack_travel: 65}     # mm each way at full lock
+engine: {max_wheel_torque: 3600, max_power: 180000}   # N m and W, at the wheels
+brakes: {max_wheel_torque: 6500}                      # N m, all wheels together
+
+body: {size: [4600, 1500, 1420], front_overhang: 850, clearance: 150}

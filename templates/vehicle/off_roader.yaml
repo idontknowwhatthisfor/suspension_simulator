@@ -1,0 +1,23 @@
+# Four-wheel-drive truck: double wishbones in front, a solid axle behind.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the sports_sedan template for an explanation of each section.
+
+version: 1
+kind: vehicle
+name: off_roader
+
+chassis:
+  mass: 1400
+  com: [-1400, 0, 680]
+  inertia: [620, 2300, 2500]
+
+axles:
+  - {name: front, suspension: double_wishbone, x: 0,     steered: true, drive_share: 1, brake_share: 0.6}
+  - {name: rear,  suspension: solid_axle,      x: -2800, drive_share: 1, brake_share: 0.4}
+
+steering: {rack_travel: 65}
+engine: {max_wheel_torque: 5500, max_power: 130000}
+brakes: {max_wheel_torque: 6500}
+
+body: {size: [4300, 1480, 1750], front_overhang: 700, clearance: 230}

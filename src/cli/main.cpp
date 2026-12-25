@@ -26,9 +26,10 @@ Usage:
       --csv FILE       also save the results
       --view           show it moving in 3D, with charts
       --screenshot PNG save a picture of the 3D view instead; --at MM picks the position
-  susp_sim run <suspension> [<terrain>] [options]
-                                         simulate it carrying a weight on a test rig
-      --speed V        driving speed in m/s (default 10 when there is a terrain)
+  susp_sim run <vehicle or suspension> [<terrain>] [options]
+                                         simulate it; a suspension on its own is put on a test rig
+      --maneuver M     what a vehicle does: a maneuver file or template (default cruise)
+      --speed V        driving speed in m/s, instead of the maneuver's
       --time S         length of the run (default: to the end of the terrain)
       --drop MM        let go from this height above its resting position
       --csv FILE       save the results; --rate N sets the rows per second (default 100)

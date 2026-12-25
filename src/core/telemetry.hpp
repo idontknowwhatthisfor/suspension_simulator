@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "core/driver.hpp"
 #include "core/simulation.hpp"
 
 namespace susp {
@@ -21,7 +22,8 @@ struct Channel {
 
 class Telemetry {
  public:
-  explicit Telemetry(const Simulation& simulation);
+  // `driver` adds the pedals and steering of a vehicle; may be null.
+  explicit Telemetry(const Simulation& simulation, const Driver* driver = nullptr);
 
   void sample();  // adds the current state to every channel
   void clear();

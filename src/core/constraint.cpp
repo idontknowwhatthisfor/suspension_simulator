@@ -117,12 +117,14 @@ void AxisDrive::evaluate(const Pose& a, const Pose& b, ConstraintRows& out) cons
 }
 
 int GuideConstraint::rows() const {
+  if (!active) return 0;
   int n = 0;
   for (int k = 0; k < 3; ++k) n += holdPosition[k] + holdRotation[k];
   return n;
 }
 
 void GuideConstraint::evaluate(const Pose&, const Pose& b, ConstraintRows& out) const {
+  if (!active) return;
   int row = 0;
   for (int k = 0; k < 3; ++k) {
     if (!holdPosition[k]) continue;

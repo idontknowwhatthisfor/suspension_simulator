@@ -1,0 +1,23 @@
+# Front-wheel-drive small car: MacPherson struts in front, trailing arms behind.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the sports_sedan template for an explanation of each section.
+
+version: 1
+kind: vehicle
+name: hatchback
+
+chassis:
+  mass: 1300
+  com: [-1180, 0, 550]
+  inertia: [420, 1550, 1750]
+
+axles:
+  - {name: front, suspension: macpherson,   x: 0,     steered: true, drive_share: 1, brake_share: 0.7}
+  - {name: rear,  suspension: trailing_arm, x: -2550, brake_share: 0.3}
+
+steering: {rack_travel: 75}
+engine: {max_wheel_torque: 2600, max_power: 85000}
+brakes: {max_wheel_torque: 5200}
+
+body: {size: [4000, 1500, 1480], front_overhang: 800, clearance: 150}

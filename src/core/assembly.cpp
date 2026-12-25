@@ -1,5 +1,7 @@
 #include "core/assembly.hpp"
 
+#include "core/sweep.hpp"
+
 #include <map>
 
 namespace susp {
@@ -275,6 +277,66 @@ Assembly buildTestRig(const SuspensionSpec& spec) {
   assembly.guide = &guide;
 
   addSuspension(assembly, spec, 0, "", {.rigidBushings = false});
+  return assembly;
+}
+
+Assembly buildVehicle(const VehicleSpec& spec) {
+  Assembly assembly;
+  assembly.freeVehicle = true;
+  Body chassis;
+  chassis.name = kChassis;
+  chassis.mass = spec.mass;
+  chassis.designCom = spec.com;
+  chassis.inertia = spec.inertia;
+  assembly.chassis = assembly.system.addBody(chassis);
+
+  auto& guide = assembly.system.addConstraint<GuideConstraint>("hold", assembly.chassis);
+  guide.holdPosition[0] = guide.holdPosition[1] = true;
+  guide.holdRotation[2] = true;
+  guide.position = spec.com;
+  assembly.guide = &guide;
+
+  for (const auto& axle : spec.axles) {
+    const size_t firstWheel = assembly.wheels.size();
+    addSuspension(assembly, axle.suspension, axle.x, axle.name + "_", {.rigidBushings = false});
+    for (size_t i = firstWheel; i < assembly.wheels.size(); ++i) {
+      assembly.wheels[i].name = axle.name + " " + assembly.wheels[i].name;
+    }
+    SuspensionMount& mount = assembly.suspensions.back();
+    mount.name = axle.name;
+    mount.driveShare = axle.driveShare;
+    mount.brakeShare = axle.brakeShare;
+    if (axle.steerRatio != 0) {
+      // Which way the rack must move for a left turn depends on the design, so
+      // measure it: steer a fixed copy and see where the wheels point.
+      Assembly fixed = buildFixedChassis(axle.suspension);
+      SweepOptions o;
+      o.mode = SweepMode::Steer;
+      const double travel = spec.rackTravel * std::abs(axle.steerRatio);
+      o.from = -travel;
+      o.to = travel;
+      o.points = 3;
+      const SweepResult sweep = runSweep(fixed, o);
+      const auto leftAngle = [&](const SweepRow& row) {
+        double angle = 0;
+        for (size_t i = 0; i < row.wheels.size(); ++i) angle -= fixed.wheels[i].side * row.wheels[i].toe;
+        return angle / static_cast<double>(row.wheels.size());
+      };
+      const double turn = 0.5 * (leftAngle(sweep.rows.back()) - leftAngle(sweep.rows.front()));
+      const double reached = 0.5 * (sweep.high - sweep.low);  // less than asked if the linkage locks
+      const double direction = (turn >= 0 ? 1 : -1) * (axle.steerRatio > 0 ? 1 : -1);
+      mount.fullLock = direction * reached;
+      mount.fullLockAngle = std::abs(turn) * (axle.steerRatio > 0 ? 1 : -1);
+    }
+  }
+
+  for (double x : {spec.bodyFront, spec.bodyFront - spec.bodySize.x()}) {
+    for (double y : {-0.5, 0.5}) {
+      for (double z : {spec.clearance, spec.bodySize.z()}) {
+        assembly.bumpers.push_back({assembly.chassis, Vec3(x, y * spec.bodySize.y(), z) - spec.com});
+      }
+    }
+  }
   return assembly;
 }
 

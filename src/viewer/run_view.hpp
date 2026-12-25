@@ -15,6 +15,8 @@ struct RunViewState {
   bool playing = true;
   bool finished = false;
   WheelStyle wheels = WheelStyle::Solid;
+  bool manual = false;  // the user is driving
+  DriverInput input;    // pedals and steering of a vehicle
 };
 
 // Runs a scenario live in a 3D window. `at` (s) sets the moment shown in a

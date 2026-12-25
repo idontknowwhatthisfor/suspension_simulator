@@ -6,6 +6,7 @@
 
 #include "core/suspension_spec.hpp"
 #include "core/system.hpp"
+#include "core/vehicle_spec.hpp"
 
 namespace susp {
 
@@ -62,6 +63,10 @@ struct SuspensionMount {
   std::string name;
   std::vector<int> wheels;                 // indices into Assembly::wheels, left first
   std::vector<LinkConstraint*> steerLinks;  // owned by the System
+  // In a vehicle: rack travel (m) at full left lock, and the wheel angle (rad)
+  // it gives; and this axle's share of drive and braking torque.
+  double fullLock = 0, fullLockAngle = 0;
+  double driveShare = 0, brakeShare = 0;
 };
 
 struct Assembly {
@@ -72,9 +77,12 @@ struct Assembly {
   std::vector<ForceMount> forces;
   std::vector<BushingMount> bushings;
   std::vector<JointMount> joints;
-  // Rails that steer the chassis on a test rig; owned by the System. Null in
-  // a free vehicle.
+  // Rails that steer the chassis on a test rig, or hold a vehicle in place
+  // while its resting position is found. Owned by the System.
   GuideConstraint* guide = nullptr;
+  bool freeVehicle = false;  // the guide lets go once the simulation starts
+  // Corners of the body, which can hit the ground.
+  std::vector<BodyPoint> bumpers;
 
   // Moves the steering rack of one suspension.
   void setRack(int suspension, double travel, double rate = 0);
@@ -96,5 +104,8 @@ Assembly buildFixedChassis(const SuspensionSpec& spec);
 // A suspension carrying a weight that can only rise and fall, and roll if
 // there are two wheels. The file's `rig` section gives the weight.
 Assembly buildTestRig(const SuspensionSpec& spec);
+
+// A complete vehicle, free to move in every way.
+Assembly buildVehicle(const VehicleSpec& spec);
 
 }  // namespace susp

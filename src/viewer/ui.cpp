@@ -130,6 +130,14 @@ bool Ui::button(Rectangle r, const std::string& label, bool selected) {
   return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 
+void Ui::meter(Rectangle r, double value, double origin) const {
+  const auto place = [&](double v) { return r.x + r.width * static_cast<float>(std::clamp(v, 0.0, 1.0)); };
+  const float a = place(std::min(value, origin)), b = place(std::max(value, origin));
+  DrawRectangleRounded(r, 1, 6, theme::kAccentPale);
+  if (b - a > 0.5f) DrawRectangleRounded({a, r.y, std::max(b - a, r.height), r.height}, 1, 6, theme::kAccent);
+  if (origin > 0) DrawLineEx({place(origin), r.y - 2}, {place(origin), r.y + r.height + 2}, 1, theme::kInkSoft);
+}
+
 bool Ui::slider(int id, Rectangle r, double& value, double min, double max, double origin) {
   const Vector2 mouse = pointer();
   const Rectangle target{r.x - 10, r.y - 8, r.width + 20, r.height + 16};

@@ -1,0 +1,15 @@
+# Hold a steady speed in the middle of the road.
+#
+# HOW A MANEUVER FILE WORKS
+#   speed      m/s at the start
+#   throttle   0 to 1. Leave out throttle and brake to hold the starting speed.
+#   brake      0 to 1
+#   steer      -1 (full right) to 1 (full left). Leave it out to follow the road.
+#   duration   s. Leave it out to drive to the end of the terrain.
+# throttle, brake and steer are a number, or a list of [time s, value] pairs
+# joined by straight lines.
+
+version: 1
+kind: maneuver
+name: cruise
+speed: 15

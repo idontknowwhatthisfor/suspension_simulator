@@ -11,6 +11,9 @@ namespace {
 constexpr double kJointTolerance = 1e-10;  // m or rad (and per second for speeds)
 constexpr int kMaxCorrections = 12;
 constexpr double kBrokenJoint = 1e-3;      // m or rad; give up beyond this
+constexpr double kRackSpeed = 0.25;        // m/s, about as fast as a person can steer
+constexpr double kBrakeStiffness = 60000;  // N m/rad, twist of a gripped brake and its mounting
+constexpr double kBrakeDamping = 250;      // N m s/rad
 
 // Jacobian rows padded with zeros for the wheel spins.
 void padJacobian(MatX& jacobian, int columns) {
@@ -41,9 +44,15 @@ Simulation::Simulation(Assembly assembly, std::shared_ptr<const Ground> ground, 
   state_.velocity = VecX::Zero(bodyVelocities_ + static_cast<int>(wheels));
   state_.wheelAngle.assign(wheels, 0.0);
   state_.slip.resize(wheels);
+  state_.brakeTwist.assign(wheels, 0.0);
+  controls.drive.assign(wheels, 0.0);
+  controls.brake.assign(wheels, 0.0);
+  controls.rack.assign(assembly_.suspensions.size(), 0.0);
+  racks_ = controls.rack;
   wheels_.resize(wheels);
   frames_.resize(wheels);
   for (const auto& w : assembly_.wheels) probes_.emplace_back(w.spec.radius, w.spec.width);
+  if (assembly_.guide && assembly_.freeVehicle) assembly_.guide->active = false;
   impulse_ = jointForces_ = VecX::Zero(countRows(constraints_));
   refresh();
 }
@@ -125,9 +134,80 @@ void Simulation::applyWheels(StepEquations::Purpose purpose) {
   }
 }
 
-// Carries the slip of each tire over to the next step.
+// A brake grips like a stiff spring until its limit, then slides. The spring
+// is what lets it hold a car still on a slope.
+void Simulation::applyDriveAndBrakes() {
+  for (size_t i = 0; i < assembly_.wheels.size(); ++i) {
+    const WheelMount& w = assembly_.wheels[i];
+    const int index = static_cast<int>(i), carrier = w.center.body;
+    const Vec3 axle = state_.poses[static_cast<size_t>(carrier)].R * w.axis;
+    if (controls.drive[i] != 0) {
+      const int reaction = w.spec.driveReactsOnBody ? carrier : assembly_.chassis;
+      equations_.addSpinTorque(index, reaction, axle, controls.drive[i], 0, 1);
+    }
+    double& twist = state_.brakeTwist[i];
+    if (controls.brake[i] <= 0) {
+      twist = 0;
+      continue;
+    }
+    const double speed = equations_.spin(index) - axle.dot(equations_.angularVelocity(carrier));
+    const double coming = twist + h_ * speed;  // at the end of the step, if nothing changes
+    const double grip = -(kBrakeStiffness * coming + kBrakeDamping * speed);
+    if (std::abs(grip) <= controls.brake[i]) {
+      equations_.addSpinTorque(index, carrier, axle, grip, -(kBrakeStiffness * h_ + kBrakeDamping), 1);
+    } else {
+      equations_.addSpinTorque(index, carrier, axle, std::copysign(controls.brake[i], grip), 0, 1);
+    }
+  }
+}
+
+// Stops the body's corners from sinking into the ground, with some friction.
+void Simulation::applyBodyContact() {
+  bodyContact_ = 0;
+  constexpr double stiffness = 1.5e5, damping = 4000, friction = 0.4;
+  const Pose& chassis = state_.poses[static_cast<size_t>(assembly_.chassis)];
+  for (const auto& corner : assembly_.bumpers) {
+    const Vec3 p = chassis.toWorld(corner.local);
+    const double depth = ground_->height(p.x(), p.y()) - p.z();
+    if (depth <= 0) continue;
+    constexpr double e = 0.05;
+    const Vec3 n = Vec3(ground_->height(p.x() - e, p.y()) - ground_->height(p.x() + e, p.y()),
+                        ground_->height(p.x(), p.y() - e) - ground_->height(p.x(), p.y() + e), 2 * e)
+                       .normalized();
+    const Vec3 v = equations_.pointVelocity(assembly_.chassis, p);
+    const double push = std::max(0.0, stiffness * depth * n.z() - damping * n.dot(v));
+    if (push == 0) continue;
+    bodyContact_ += push;
+    const Mat3 along = n * n.transpose(), across = Mat3::Identity() - along;
+    const Vec3 slide = across * v;
+    // Friction that fades in with sliding speed, so it never overshoots.
+    const double rub = friction * push / std::max(slide.norm(), 0.1);
+    equations_.addForce(kGround, p, assembly_.chassis, p, push * n - rub * slide, -stiffness * along,
+                        -damping * along - rub * across, 1);
+  }
+}
+
+// Turns the steering racks towards where the controls want them.
+void Simulation::moveRacks() {
+  for (size_t s = 0; s < racks_.size(); ++s) {
+    if (assembly_.suspensions[s].steerLinks.empty()) continue;
+    const double most = kRackSpeed * h_;
+    const double move = std::clamp(controls.rack[s] - racks_[s], -most, most);
+    racks_[s] += move;
+    assembly_.setRack(static_cast<int>(s), racks_[s], move / h_);
+  }
+}
+
+// Carries the slip of each tire and the grip of each brake over to the next step.
 void Simulation::finishWheels() {
   for (size_t i = 0; i < frames_.size(); ++i) {
+    if (controls.brake[i] > 0) {
+      const WheelMount& w = assembly_.wheels[i];
+      const Vec3 axle = state_.poses[static_cast<size_t>(w.center.body)].R * w.axis;
+      const double speed = wheelSpin(static_cast<int>(i)) - axle.dot(angularVelocity(w.center.body));
+      const double limit = controls.brake[i] / kBrakeStiffness;
+      state_.brakeTwist[i] = std::clamp(state_.brakeTwist[i] + h_ * speed, -limit, limit);
+    }
     WheelFrame& f = frames_[i];
     if (!f.gripping) {
       state_.slip[i] = {};  // the tread springs back as soon as it leaves the ground
@@ -140,6 +220,16 @@ void Simulation::finishWheels() {
   }
 }
 
+// Lets a free vehicle go, dropping the guide's rows from the joint forces.
+void Simulation::release() {
+  if (assembly_.guide && assembly_.freeVehicle && assembly_.guide->active) {
+    const int held = assembly_.guide->rows();  // the guide comes first
+    if (jointForces_.size() >= held) jointForces_ = VecX(jointForces_.tail(jointForces_.size() - held));
+    assembly_.guide->active = false;
+  }
+  impulse_ = jointForces_ * h_;
+}
+
 void Simulation::placeAt(double x, double y) {
   const Vec3 shift(x, y, ground_->height(x, y));
   for (size_t b = 0; b < state_.poses.size(); ++b) {
@@ -150,7 +240,7 @@ void Simulation::placeAt(double x, double y) {
 }
 
 void Simulation::setSpeed(double speed) {
-  if (assembly_.guide) assembly_.guide->velocity = Vec3(speed, 0, 0);
+  if (assembly_.guide && !assembly_.freeVehicle) assembly_.guide->velocity = Vec3(speed, 0, 0);
   state_.velocity.setZero();
   for (size_t b = 0; b < state_.poses.size(); ++b) {
     const int at = assembly_.system.offset(static_cast<int>(b));
@@ -169,6 +259,8 @@ void Simulation::assemble(StepEquations::Purpose purpose, double h) {
   equations_.begin(assembly_.system, spinInertias_, state_.poses, state_.velocity, gravity, h, purpose);
   applyForceElements(assembly_, state_.poses, equations_, forces_);
   applyWheels(purpose);
+  applyBodyContact();
+  if (purpose == StepEquations::Purpose::Motion) applyDriveAndBrakes();
 }
 
 void Simulation::refresh() {
@@ -210,6 +302,7 @@ void Simulation::step() {
   const VecX pushed = mass.solve(equations_.rhs());  // velocity change without joints
   const int rows = static_cast<int>(now_.error.size());
   moveGuide(h_);
+  moveRacks();
 
   if (rows == 0) {
     advance(state_.poses, state_.velocity + 0.5 * pushed, h_, trial_);
@@ -289,6 +382,13 @@ SettleResult Simulation::settle() {
   // while the imbalance shrinks, and is cut when it jumps, which happens when
   // a tire or a stop makes contact.
   constexpr double kMaxMove = 0.03, kMinStep = 0.002;  // m or rad; s
+  if (assembly_.guide && assembly_.freeVehicle) {
+    // Hold the vehicle where it stands: nothing else stops it from drifting.
+    const Vec3 at = state_.poses[static_cast<size_t>(assembly_.chassis)].p;
+    assembly_.guide->position = Vec3(at.x(), at.y(), 0);
+    assembly_.guide->active = true;
+    jointForces_ = VecX::Zero(countRows(constraints_));
+  }
   state_.velocity.setZero();
   double h = 0.02, before = std::numeric_limits<double>::infinity();
   jointForces_.setZero();
@@ -343,7 +443,7 @@ SettleResult Simulation::settle() {
       now_.error.lpNorm<Eigen::Infinity>() < 1e-6) {
     result.converged = true;
   }
-  impulse_ = jointForces_ * h_;
+  release();
   velocityBefore_ = state_.velocity;
   refresh();
   return result;

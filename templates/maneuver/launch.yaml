@@ -1,0 +1,10 @@
+# Accelerate from a standstill at full throttle.
+# See the cruise template for the settings.
+
+version: 1
+kind: maneuver
+name: launch
+speed: 0
+duration: 8
+throttle: [[0.5, 0], [0.7, 1]]
+brake: 0

@@ -1,0 +1,12 @@
+# A large flat square for cornering tests.
+#
+# Axes: x forward, y left, z up. All lengths in metres.
+# See the rough_road template for the features you can add.
+
+version: 1
+kind: terrain
+name: skid_pad
+size: {length: 400, width: 400}
+start_x: 100
+default_surface: {friction: 0.9}
+layers: []

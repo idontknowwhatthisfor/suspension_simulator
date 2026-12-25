@@ -1,0 +1,10 @@
+# Drive steadily, then brake hard to a stop.
+# See the cruise template for the settings.
+
+version: 1
+kind: maneuver
+name: hard_brake
+speed: 25
+duration: 7
+throttle: 0
+brake: [[1.0, 0], [1.2, 0.8]]

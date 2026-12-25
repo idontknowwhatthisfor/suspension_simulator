@@ -100,6 +100,7 @@ class GuideConstraint : public Constraint {
 
   bool holdPosition[3] = {false, false, false};  // x, y, z
   bool holdRotation[3] = {false, false, false};  // roll, pitch, yaw
+  bool active = true;            // false lets everything go
   Vec3 position = Vec3::Zero();  // where held directions are held; may move
   Vec3 velocity = Vec3::Zero();
 };

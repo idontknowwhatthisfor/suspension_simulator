@@ -27,6 +27,9 @@ class Robot {
   Robot& key(int k) {
     return then([k] { play(kKeyDown, k); }).then([k] { play(kKeyUp, k); }).wait(1);
   }
+  Robot& hold(int k, int frames) {
+    return then([k] { play(kKeyDown, k); }).wait(frames).then([k] { play(kKeyUp, k); }).wait(1);
+  }
   Robot& moveTo(float x, float y) {
     return then([x, y] { play(kMouseMove, static_cast<int>(x), static_cast<int>(y)); });
   }

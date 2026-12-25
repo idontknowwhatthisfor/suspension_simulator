@@ -1,0 +1,9 @@
+# Turn the wheel suddenly and hold it, to see how the car leans and settles into a corner.
+# See the cruise template for the settings. Needs a wide terrain such as skid_pad.
+
+version: 1
+kind: maneuver
+name: step_steer
+speed: 20
+duration: 6
+steer: [[1.0, 0], [1.2, 0.15]]

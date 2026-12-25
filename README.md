@@ -16,32 +16,44 @@ cmake --build build -j
 
 ## Use
 
-```bash
-./build/susp_sim template                                       # list the starter files
-./build/susp_sim template suspension double_wishbone > my_car.yaml
-./build/susp_sim check my_car.yaml
-./build/susp_sim sweep my_car.yaml --travel -80:80 --csv alignment.csv
-```
-
-`sweep` moves the wheel through its travel and lists camber, toe, caster, track
-change, motion ratio and roll centre height. Use `--steer` to move the steering
-rack instead, and `--view` to watch it move in 3D:
+List the starter files, save the ones you want, and edit them:
 
 ```bash
-./build/susp_sim sweep my_car.yaml --view
-```
-
-`run` drives the suspension over a terrain, carrying a weight on a test rig:
-
-```bash
+./build/susp_sim template
+./build/susp_sim template suspension double_wishbone > my_suspension.yaml
 ./build/susp_sim template terrain rough_road > my_road.yaml
+./build/susp_sim template vehicle sports_sedan > my_car.yaml
+```
+
+`check` looks for mistakes and says how to fix them:
+
+```bash
+./build/susp_sim check my_suspension.yaml my_road.yaml my_car.yaml
+```
+
+`sweep` moves a wheel through its travel and measures its alignment: camber,
+toe, caster, track change, motion ratio and roll centre height. Use `--steer` to
+move the steering rack instead.
+
+```bash
+./build/susp_sim sweep my_suspension.yaml --travel -80:80 --csv alignment.csv
+./build/susp_sim sweep my_suspension.yaml --view
+```
+
+`run` drives a vehicle, or a single suspension on a test rig, over a terrain:
+
+```bash
 ./build/susp_sim run my_car.yaml my_road.yaml --speed 15 --view
 ./build/susp_sim run my_car.yaml my_road.yaml --speed 15 --csv results.csv
+./build/susp_sim run my_car.yaml skid_pad --maneuver lane_change --view
+./build/susp_sim run my_suspension.yaml my_road.yaml --speed 10 --view
 ```
 
-Terrains are built from layers: random roads of a given ISO 8608 class, bumps,
-steps, slopes, waves, potholes, ditches, heightmap pictures, measured road
-profiles and 3D models. `examples/every_layer.yaml` shows all of them.
+In the 3D view of a vehicle, the arrow keys let you drive it yourself.
+
+Anywhere a file is expected, the name of a starter file works too, so
+`./build/susp_sim run off_roader off_road --speed 5 --view` runs without any
+files of your own. `examples/every_layer.yaml` shows every kind of terrain.
 
 ## Test
 

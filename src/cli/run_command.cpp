@@ -12,6 +12,7 @@
 #include "core/suspension_loader.hpp"
 #include "core/telemetry.hpp"
 #include "core/terrain_loader.hpp"
+#include "core/vehicle_loader.hpp"
 #ifdef SUSP_HAS_VIEWER
 #include "viewer/run_view.hpp"
 #endif
@@ -34,6 +35,44 @@ void printStatics(const Telemetry& atRest, const Assembly& assembly) {
   }
 }
 
+// Opens the files named on the command line: a vehicle or a suspension, then
+// perhaps a terrain, and --maneuver.
+std::optional<Scenario> openScenario(const Args& args, Scenario::Options options, Diagnostics& diag) {
+  const auto& files = args.positional();
+  std::shared_ptr<const Terrain> terrain;
+  if (files.size() == 2) {
+    const auto doc = openInput(files[1], "terrain", diag);
+    const auto spec = doc ? loadTerrain(*doc, diag) : std::nullopt;
+    if (spec) terrain = Terrain::build(*spec, diag);
+  }
+  const std::string where = terrain ? "over " + terrain->spec().name : "on flat ground";
+
+  const auto doc = openInput(files[0], "", diag);
+  if (!doc) return std::nullopt;
+  if (detectKind(*doc) == "vehicle") {
+    const auto vehicle = loadVehicle(*doc, diag);
+    const std::string name = args.text("maneuver").value_or("cruise");
+    const auto maneuverDoc = openInput(name, "maneuver", diag);
+    const auto maneuver = maneuverDoc ? loadManeuver(*maneuverDoc, diag) : std::nullopt;
+    if (diag.hasErrors() || !vehicle || !maneuver) return std::nullopt;
+    Scenario scenario(*vehicle, *maneuver, terrain, options);
+    std::printf("%s, %s at %.0f m/s %s\n", vehicle->name.c_str(), maneuver->name.c_str(),
+                scenario.options().speed, where.c_str());
+    return scenario;
+  }
+  if (args.flag("maneuver")) throw UsageError("--maneuver needs a vehicle, not a single suspension");
+  const auto suspension = loadSuspension(*doc, diag);
+  if (suspension) {
+    const Assembly fixed = buildFixedChassis(*suspension);
+    judgeMobility(fixed, analyseMobility(fixed), doc->name, diag);
+  }
+  if (diag.hasErrors() || !suspension) return std::nullopt;
+  if (terrain && !args.flag("speed")) options.speed = 10;
+  std::printf("%s on a test rig with %.0f kg on each wheel, at %.0f m/s %s\n", suspension->name.c_str(),
+              suspension->rigSprungMass, options.speed, where.c_str());
+  return Scenario(*suspension, terrain, options);
+}
+
 // The smallest and largest value of each measurement during the run.
 void printExtremes(const Telemetry& t) {
   std::printf("During the run:%*s%10s  %10s\n", 21, "", "lowest", "highest");
@@ -49,13 +88,13 @@ void printExtremes(const Telemetry& t) {
 }  // namespace
 
 int runRunCommand(const std::vector<std::string>& words) {
-  const Args args(words, {"speed", "time", "step", "drop", "csv", "rate", "screenshot", "at"}, {"view"});
+  const Args args(words, {"speed", "time", "step", "drop", "csv", "rate", "maneuver", "screenshot", "at"}, {"view"});
   const auto& files = args.positional();
   if (files.empty() || files.size() > 2) {
-    throw UsageError("name a suspension file, and a terrain file if it should drive over one");
+    throw UsageError("name a suspension or vehicle file, and a terrain file if it should drive over one");
   }
   Scenario::Options options;
-  options.speed = args.number("speed").value_or(files.size() == 2 ? 10 : 0);
+  options.speed = args.number("speed").value_or(0);
   options.drop = args.number("drop").value_or(0) * kMm;
   options.duration = args.number("time").value_or(0);
   options.timeStep = args.number("step").value_or(1) * 1e-3;
@@ -70,30 +109,15 @@ int runRunCommand(const std::vector<std::string>& words) {
   }
 
   Diagnostics diag;
-  const auto doc = openInput(files[0], "suspension", diag);
-  const auto spec = doc ? loadSuspension(*doc, diag) : std::nullopt;
-  if (spec) {
-    const Assembly fixed = buildFixedChassis(*spec);
-    judgeMobility(fixed, analyseMobility(fixed), doc->name, diag);
-  }
-  std::shared_ptr<const Terrain> terrain;
-  if (files.size() == 2) {
-    const auto ground = openInput(files[1], "terrain", diag);
-    const auto terrainSpec = ground ? loadTerrain(*ground, diag) : std::nullopt;
-    if (terrainSpec && !diag.hasErrors()) terrain = Terrain::build(*terrainSpec, diag);
-  }
+  auto scenario = openScenario(args, options, diag);
   std::fputs(diag.toString().c_str(), stderr);
-  if (diag.hasErrors()) return 1;
-
-  Scenario scenario(*spec, terrain, options);
-  std::printf("%s on a test rig with %.0f kg on each wheel, %s\n", spec->name.c_str(), spec->rigSprungMass,
-              terrain ? ("driving over " + terrain->spec().name).c_str() : "on flat ground");
+  if (!scenario || diag.hasErrors()) return 1;
 
   if (args.flag("view") || args.flag("screenshot")) {
 #ifdef SUSP_HAS_VIEWER
     WindowOptions window;
     window.screenshot = args.text("screenshot");
-    viewRun(scenario, window, args.number("at").value_or(1));
+    viewRun(*scenario, window, args.number("at").value_or(1));
     if (window.screenshot) std::printf("Saved a picture to %s\n", window.screenshot->c_str());
     return 0;
 #else
@@ -101,29 +125,36 @@ int runRunCommand(const std::vector<std::string>& words) {
 #endif
   }
 
-  scenario.onSettled = [](const Simulation& atRest) {
+  scenario->onSettled = [](const Simulation& atRest) {
     Telemetry t(atRest);
     t.sample();
     printStatics(t, atRest.assembly());
   };
-  const auto simulation = scenario.start();
-  Telemetry telemetry(*simulation);
+  const auto run = scenario->start();
+  const Simulation& simulation = run->simulation();
+  Telemetry telemetry(simulation, run->driver());
   telemetry.sample();
   const long every = std::max(1L, std::lround(1 / (rate * options.timeStep)));
   std::string failure;
+  double scraping = 0;  // s
   const auto start = std::chrono::steady_clock::now();
   try {
-    for (long i = 1; !scenario.finished(*simulation); ++i) {
-      simulation->step();
+    for (long i = 1; !scenario->finished(simulation); ++i) {
+      run->step();
       if (i % every == 0) telemetry.sample();
+      if (simulation.bodyContact() > 0) scraping += simulation.timeStep();
     }
   } catch (const std::runtime_error& e) {
     failure = e.what();
   }
   const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   printExtremes(telemetry);
-  std::printf("Simulated %.1f s in %.2f s (%.0f times real time).\n", simulation->state().time, took,
-              simulation->state().time / took);
+  if (scraping > 0) std::printf("The body touched the ground for %.2f s in total.\n", scraping);
+  if (Scenario::rolledOver(simulation)) {
+    std::printf("The vehicle rolled over after %.1f s.\n", simulation.state().time);
+  }
+  std::printf("Simulated %.1f s in %.2f s (%.0f times real time).\n", simulation.state().time, took,
+              simulation.state().time / took);
 
   if (const auto path = args.text("csv")) {
     std::vector<Column> columns{{"time_s", {}, 4, telemetry.time()}};

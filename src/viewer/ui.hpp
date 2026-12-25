@@ -50,6 +50,8 @@ class Ui {
   // true while the user is dragging it.
   bool slider(int id, Rectangle r, double& value, double min, double max, double origin);
   bool button(Rectangle r, const std::string& label, bool selected);
+  // A thin bar filled from `origin` (0 to 1) to `value` (0 to 1).
+  void meter(Rectangle r, double value, double origin = 0) const;
 
   // Draws a chart with a marker at `current`. While the pointer is over the
   // plot, returns the x value under it.

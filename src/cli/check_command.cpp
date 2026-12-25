@@ -11,6 +11,7 @@
 #include "core/sweep.hpp"
 #include "core/terrain.hpp"
 #include "core/terrain_loader.hpp"
+#include "core/vehicle_loader.hpp"
 
 namespace susp {
 
@@ -87,6 +88,22 @@ void describeTerrain(const TerrainSpec& spec) {
   std::printf("\n");
 }
 
+void describeVehicle(const VehicleSpec& spec) {
+  const Assembly a = buildVehicle(spec);
+  double mass = 0;
+  for (const auto& b : a.system.bodies()) mass += b.mass;
+  std::printf("  mass       %.0f kg in total, %.0f kg of it carried by the suspension\n", mass, spec.mass);
+  for (size_t i = 0; i < spec.axles.size(); ++i) {
+    const AxleSpec& axle = spec.axles[i];
+    std::printf("  axle       %s: %s at x = %.0f mm, %.0f%% of drive, %.0f%% of braking", axle.name.c_str(),
+                axle.suspension.name.c_str(), axle.x / kMm, 100 * axle.driveShare, 100 * axle.brakeShare);
+    if (axle.steerRatio != 0) {
+      std::printf(", steers %.0f deg each way", std::abs(a.suspensions[i].fullLockAngle) / kDeg);
+    }
+    std::printf("\n");
+  }
+}
+
 // Checks one file, printing a summary when it is usable.
 void checkFile(const std::string& argument, Diagnostics& diag) {
   const auto doc = openInput(argument, "", diag);
@@ -106,8 +123,20 @@ void checkFile(const std::string& argument, Diagnostics& diag) {
     if (!spec || !Terrain::build(*spec, diag)) return;
     std::printf("%s: OK, terrain '%s'\n", argument.c_str(), spec->name.c_str());
     describeTerrain(*spec);
+  } else if (kind == "vehicle") {
+    const auto spec = loadVehicle(*doc, diag);
+    if (!spec) return;
+    std::printf("%s: OK, vehicle '%s'\n", argument.c_str(), spec->name.c_str());
+    describeVehicle(*spec);
+  } else if (kind == "maneuver") {
+    const auto spec = loadManeuver(*doc, diag);
+    if (!spec) return;
+    std::printf("%s: OK, maneuver '%s'\n", argument.c_str(), spec->name.c_str());
+    std::printf("  speed      %g m/s at the start\n", spec->speed);
+    std::printf("  pedals     %s\n", spec->throttle || spec->brake ? "as listed" : "hold the speed");
+    std::printf("  steering   %s\n", spec->steer ? "as listed" : "follows the road");
   } else {
-    const std::vector<std::string> kinds{"suspension", "terrain"};
+    const std::vector<std::string> kinds{"suspension", "terrain", "vehicle", "maneuver"};
     diag.error(doc->name, 0,
                kind.empty() ? "cannot tell what this file describes; add a line such as "
                               "'kind: suspension' or 'kind: terrain'"

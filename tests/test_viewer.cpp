@@ -1,5 +1,6 @@
 #include <filesystem>
 
+#include "core/vehicle_loader.hpp"
 #include "viewer/run_view.hpp"
 #include "viewer/sweep_view.hpp"
 #include "viewer_robot.hpp"
@@ -156,5 +157,39 @@ TEST_CASE("the driving view stops at the end and can show every terrain") {
       UnloadImage(image);
     }
     std::filesystem::remove(path);
+  });
+}
+
+TEST_CASE("a car can be driven with the arrow keys") {
+  withDisplay([] {
+    Diagnostics diag;
+    const auto car = loadVehicle(*YamlDocument::fromText(templateText("vehicle", "hatchback"), "t", diag), diag);
+    const auto plan = loadManeuver(*YamlDocument::fromText(templateText("maneuver", "cruise"), "t", diag), diag);
+    REQUIRE(car);
+    REQUIRE(plan);
+    const Scenario s(*car, *plan, nullptr, {});
+    RunViewState now;
+    std::vector<RunViewState> seen;
+    const auto note = [&] { seen.push_back(now); };
+    Robot robot;
+    robot.wait(10).then(note)                              // 0: following the maneuver
+        .hold(KEY_LEFT, 40).then(note)                     // 1: steering left by hand
+        .wait(60).then(note)                               // 2: let go: wheel straightens
+        .hold(KEY_DOWN, 40).then(note)                     // 3: braking
+        .hold(KEY_UP, 40).then(note)                       // 4: accelerating
+        .hold(KEY_RIGHT, 40).then(note)                    // 5: steering right
+        .key(KEY_D).wait(3).then(note)                     // 6: the maneuver takes over again
+        .key(KEY_C).key(KEY_C).key(KEY_C).key(KEY_C).key(KEY_B).wait(2);
+    viewRun(s, robot.options(), 0, &now);
+    REQUIRE(seen.size() == 7);
+    CHECK_FALSE(seen[0].manual);
+    CHECK(seen[1].manual);
+    CHECK(seen[1].input.steer > 0.02);
+    CHECK(seen[2].input.steer < seen[1].input.steer);
+    CHECK(seen[3].input.brake > 0.1);
+    CHECK(seen[4].input.throttle > 0.1);
+    CHECK(seen[4].input.brake < seen[3].input.brake);
+    CHECK(seen[5].input.steer < -0.02);
+    CHECK_FALSE(seen[6].manual);
   });
 }

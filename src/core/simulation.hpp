@@ -23,6 +23,7 @@ struct SimulationState {
   VecX velocity;  // 6 per moving body, then the spin of each wheel (rad/s)
   std::vector<double> wheelAngle;  // rad each wheel has rolled
   std::vector<TireSlip> slip;      // of each tire
+  std::vector<double> brakeTwist;  // rad each brake disc has wound up while gripped
 };
 
 // What a wheel is doing, updated by every step.
@@ -31,6 +32,13 @@ struct WheelOutput {
   double load = 0;             // N pressing it onto the ground
   double gripX = 0, gripY = 0;  // N along and across the wheel; + is forwards and left
   Vec3 force = Vec3::Zero();   // N from the ground in total, world axes
+};
+
+// What a driver or a test does to the model. Kept until changed.
+struct Controls {
+  std::vector<double> drive;  // N m turning each wheel forwards
+  std::vector<double> brake;  // N m each brake can hold
+  std::vector<double> rack;   // m, wanted steering rack position of each suspension
 };
 
 struct SettleResult {
@@ -57,6 +65,8 @@ class Simulation {
   // impossible to follow (joints pulled apart, or values out of range).
   void step();
 
+  Controls controls;
+
   const Assembly& assembly() const { return assembly_; }
   const Ground& ground() const { return *ground_; }
   const SimulationState& state() const { return state_; }
@@ -76,6 +86,11 @@ class Simulation {
   // Acceleration of a body's centre of mass over the last step, m/s^2.
   Vec3 acceleration(int body) const;
 
+  // N with which the ground pushes on the body itself; 0 unless it scrapes.
+  double bodyContact() const { return bodyContact_; }
+  // Position of a suspension's steering rack, m.
+  double rack(int suspension) const { return racks_[static_cast<size_t>(suspension)]; }
+
   Vec3 gravity{0, 0, -kGravity};
 
   // Velocities of a body in world axes.
@@ -86,10 +101,14 @@ class Simulation {
  private:
   void assemble(StepEquations::Purpose purpose, double h);
   void applyWheels(StepEquations::Purpose purpose);
+  void applyDriveAndBrakes();
+  void applyBodyContact();
+  void moveRacks();
   void finishWheels();
   void advance(const std::vector<Pose>& from, const VecX& velocity, double h,
                std::vector<Pose>& to) const;
   void moveGuide(double h);
+  void release();
   // Name of the joint with the largest error.
   std::string worstJoint() const;
 
@@ -105,7 +124,8 @@ class Simulation {
   std::vector<WheelOutput> wheels_;
   std::vector<ForceOutput> forces_;
   VecX jointForces_;
-  double jointError_ = 0;
+  double jointError_ = 0, bodyContact_ = 0;
+  std::vector<double> racks_;
 
   // Work space, kept between steps to avoid allocating.
   StepEquations equations_;

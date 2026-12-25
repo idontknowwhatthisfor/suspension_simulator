@@ -10,7 +10,7 @@ Vec3 chassisAngles(const Simulation& simulation) {
           std::atan2(r(1, 0), r(0, 0))};
 }
 
-Telemetry::Telemetry(const Simulation& simulation) : simulation_(simulation) {
+Telemetry::Telemetry(const Simulation& simulation, const Driver* driver) : simulation_(simulation) {
   const Assembly& a = simulation.assembly();
   const auto& bodies = a.system.bodies();
   const int chassis = a.chassis;
@@ -18,8 +18,36 @@ Telemetry::Telemetry(const Simulation& simulation) : simulation_(simulation) {
     return simulation_.state().poses[static_cast<size_t>(chassis)];
   };
 
+  if (a.freeVehicle) {
+    // Movement as the driver feels it: along and across the car, but level.
+    const auto level = [chassisPose](int axis) {
+      Vec3 u = chassisPose().R.col(axis);
+      u.z() = 0;
+      return Vec3(u.normalized());
+    };
+    add("speed_kmh", "Speed", "km/h",
+        [this, chassis, level] { return 3.6 * level(0).dot(simulation_.linearVelocity(chassis)); });
+    add("x_m", "Position forwards", "m", [chassisPose] { return chassisPose().p.x(); });
+    add("y_m", "Position to the left", "m", [chassisPose] { return chassisPose().p.y(); });
+    add("heading_deg", "Heading", "deg", [this] { return chassisAngles(simulation_).z() / kDeg; });
+    add("accel_x_g", "Forward acceleration", "g",
+        [this, chassis, level] { return level(0).dot(simulation_.acceleration(chassis)) / kGravity; });
+    add("accel_y_g", "Sideways acceleration", "g",
+        [this, chassis, level] { return level(1).dot(simulation_.acceleration(chassis)) / kGravity; });
+    add("yaw_rate_degps", "Turning rate", "deg/s",
+        [this, chassis] { return simulation_.angularVelocity(chassis).z() / kDeg; });
+    add("pitch_deg", "Pitch", "deg", [this] { return chassisAngles(simulation_).y() / kDeg; });
+  }
+  if (driver) {
+    add("throttle", "Throttle", "", [driver] { return driver->input().throttle; });
+    add("brake", "Brake", "", [driver] { return driver->input().brake; });
+    add("steer", "Steering", "", [driver] { return driver->input().steer; });
+  }
   const double designHeight = bodies[static_cast<size_t>(chassis)].designCom.z();
-  add("body_height_mm", "Body height", "mm", [=] { return (chassisPose().p.z() - designHeight) / kMm; });
+  add("body_height_mm", "Body height", "mm", [=, this] {
+    const Vec3& p = chassisPose().p;
+    return (p.z() - simulation_.ground().height(p.x(), p.y()) - designHeight) / kMm;
+  });
   add("body_accel_z_g", "Vertical acceleration", "g",
       [this, chassis] { return simulation_.acceleration(chassis).z() / kGravity; });
   add("roll_deg", "Roll", "deg", [this] { return chassisAngles(simulation_).x() / kDeg; });
@@ -47,6 +75,10 @@ Telemetry::Telemetry(const Simulation& simulation) : simulation_(simulation) {
           return -std::asin(std::clamp(outboard.dot(simulation_.wheels()[i].contact.normal), -1.0, 1.0)) / kDeg;
         },
         index, w.name);
+    add(prefix + "grip_x_N", "Drive and brake grip", "N", [this, i] { return simulation_.wheels()[i].gripX; },
+        index, w.name);
+    add(prefix + "grip_y_N", "Side grip", "N", [this, i] { return simulation_.wheels()[i].gripY; }, index,
+        w.name);
     // The first spring that belongs to this wheel.
     for (size_t f = 0; f < a.forces.size(); ++f) {
       const ForceMount& m = a.forces[f];

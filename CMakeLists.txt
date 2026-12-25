@@ -28,6 +28,7 @@ add_library(susp_core STATIC
   src/core/assembly.cpp
   src/core/constraint.cpp
   src/core/diagnostics.cpp
+  src/core/driver.cpp
   src/core/forces.cpp
   src/core/ground.cpp
   src/core/kinematics.cpp
@@ -44,6 +45,7 @@ add_library(susp_core STATIC
   src/core/terrain.cpp
   src/core/terrain_loader.cpp
   src/core/tire.cpp
+  src/core/vehicle_loader.cpp
   src/core/yaml_reader.cpp
   ${CMAKE_BINARY_DIR}/generated/embedded_templates.cpp)
 target_include_directories(susp_core PUBLIC src)
@@ -68,6 +70,7 @@ target_precompile_headers(susp_cli REUSE_FROM susp_core)
 # ---- Viewer (optional) -------------------------------------------------------
 if(SUSP_BUILD_VIEWER)
   add_library(susp_viewer STATIC
+    src/viewer/body_art.cpp
     src/viewer/render.cpp
     src/viewer/run_view.cpp
     src/viewer/suspension_art.cpp
