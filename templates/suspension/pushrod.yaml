@@ -15,20 +15,20 @@ points:
   uca_front:     [ 140, 280, 290]
   uca_rear:      [-150, 280, 280]
   uca_ball:      [ -10, 690, 320]
-  tie_inner:     [ 100, 260, 172]
+  tie_inner:     [ 100, 240, 170]
   tie_outer:     [  95, 700, 175]
   pushrod_low:   [   0, 660, 145]
-  pushrod_top:   [   0, 300, 480]
+  pushrod_top:   [   0, 310, 460]
   rocker_front:  [  30, 250, 430]   # the rocker turns about this fore-aft line
   rocker_rear:   [ -30, 250, 430]
-  spring_rocker: [   0, 235, 495]
+  spring_rocker: [   0, 280, 500]
   spring_chassis: [  0,  40, 480]
   wheel_center:  [   0, 760, 230]
 
 bodies:
   lower_arm: {mass: 2.0, com: [0, 480, 128], inertia: [0.03, 0.02, 0.045]}
   upright:   {mass: 5.0, com: [0, 720, 225], inertia: [0.05, 0.04, 0.04]}
-  rocker:    {mass: 0.6, com: [0, 260, 465], inertia: [0.0008, 0.0006, 0.0006]}
+  rocker:    {mass: 0.6, com: [0, 280, 463], inertia: [0.0008, 0.0006, 0.0006]}
 
 joints:
   - {type: revolute,  bodies: [chassis, lower_arm], axis: [lca_front, lca_rear]}
@@ -41,9 +41,9 @@ joints:
 
 forces:
   - {type: spring_damper, name: coilover, from: chassis.spring_chassis, to: rocker.spring_rocker,
-     stiffness: 90000, free_length: 212, bump_damping: 3500, rebound_damping: 5500}
+     stiffness: 90000, free_length: 253, bump_damping: 3500, rebound_damping: 5500}
   - {type: bump_stop, from: chassis.spring_chassis, to: rocker.spring_rocker,
-     min_length: 170, max_length: 221, stiffness: 500000, damping: 3000}
+     min_length: 218, max_length: 258, stiffness: 500000, damping: 3000}
 
 wheel:
   body: upright

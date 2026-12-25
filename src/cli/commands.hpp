@@ -9,5 +9,6 @@ namespace susp {
 
 int runTemplateCommand(const std::vector<std::string>& words);
 int runCheckCommand(const std::vector<std::string>& words);
+int runSweepCommand(const std::vector<std::string>& words);
 
 }  // namespace susp

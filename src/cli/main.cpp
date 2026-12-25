@@ -16,6 +16,14 @@ Usage:
   susp_sim template                      list the starter files
   susp_sim template <kind> <name>        print one, to save and edit
   susp_sim check <file>...               look for mistakes in files
+  susp_sim sweep <suspension> [options]  move the wheel and measure its alignment
+      --travel A:B     wheel travel in mm, bump positive (default -80:80)
+      --mode M         heave (both wheels, default), roll (opposite) or single
+      --rack MM        hold the steering rack off centre
+      --steer A:B      move the steering rack instead, in mm
+      --height MM      hold the wheels off their design height while steering
+      --points N       number of positions (default 17)
+      --csv FILE       also save the results
 
 Files can also be named by a built-in template, e.g. 'susp_sim check macpherson'.
 )";
@@ -29,8 +37,9 @@ int dispatch(const std::vector<std::string>& words) {
   const std::vector<std::string> rest(words.begin() + 1, words.end());
   if (command == "template") return susp::runTemplateCommand(rest);
   if (command == "check") return susp::runCheckCommand(rest);
+  if (command == "sweep") return susp::runSweepCommand(rest);
   throw susp::UsageError("unknown command '" + command + "'" +
-                         susp::didYouMean(command, {"template", "check", "help"}));
+                         susp::didYouMean(command, {"template", "check", "sweep", "help"}));
 }
 
 }  // namespace

@@ -20,7 +20,12 @@ cmake --build build -j
 ./build/susp_sim template                                       # list the starter files
 ./build/susp_sim template suspension double_wishbone > my_car.yaml
 ./build/susp_sim check my_car.yaml
+./build/susp_sim sweep my_car.yaml --travel -80:80 --csv alignment.csv
 ```
+
+`sweep` moves the wheel through its travel and lists camber, toe, caster, track
+change, motion ratio and roll centre height. Use `--steer` to move the steering
+rack instead.
 
 ## Test
 

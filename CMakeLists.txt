@@ -28,8 +28,10 @@ add_library(susp_core STATIC
   src/core/assembly.cpp
   src/core/constraint.cpp
   src/core/diagnostics.cpp
+  src/core/kinematics.cpp
   src/core/mobility.cpp
   src/core/suspension_loader.cpp
+  src/core/sweep.cpp
   src/core/system.cpp
   src/core/templates.cpp
   src/core/terrain_loader.cpp
@@ -46,6 +48,8 @@ add_library(susp_cli STATIC
   src/cli/args.cpp
   src/cli/check_command.cpp
   src/cli/input.cpp
+  src/cli/sweep_command.cpp
+  src/cli/table.cpp
   src/cli/template_command.cpp)
 target_link_libraries(susp_cli PUBLIC susp_core PRIVATE susp_warnings)
 target_precompile_headers(susp_cli REUSE_FROM susp_core)

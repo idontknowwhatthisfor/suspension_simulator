@@ -24,8 +24,8 @@ points:                   # at the design ride height
   uca_front:    [ 120, 420, 400]   # upper arm pivots
   uca_rear:     [-130, 420, 390]
   uca_ball:     [ -10, 660, 430]   # upper ball joint
-  tie_inner:    [-120, 370, 225]   # steering rack end
-  tie_outer:    [-120, 690, 220]
+  tie_inner:    [-120, 370, 220]   # steering rack end
+  tie_outer:    [-120, 672, 220]
   spring_low:   [   0, 540, 185]
   spring_top:   [   0, 430, 560]
   arb_link:     [  60, 600, 190]   # where the anti-roll bar pushes

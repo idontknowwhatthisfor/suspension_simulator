@@ -1,3 +1,4 @@
+#include <cmath>
 #include <cstdio>
 #include <map>
 
@@ -7,6 +8,7 @@
 #include "core/assembly.hpp"
 #include "core/mobility.hpp"
 #include "core/suspension_loader.hpp"
+#include "core/sweep.hpp"
 #include "core/terrain_loader.hpp"
 
 namespace susp {
@@ -17,7 +19,7 @@ std::string plural(int n, const std::string& word) {
   return std::to_string(n) + " " + word + (n == 1 ? "" : "s");
 }
 
-void describeSuspension(const SuspensionSpec& spec, const Mobility& m) {
+void describeSuspension(const SuspensionSpec& spec, const Mobility& m, const SweepRow& design) {
   std::string parts;
   for (const auto& b : spec.bodies) {
     char text[128];
@@ -57,6 +59,18 @@ void describeSuspension(const SuspensionSpec& spec, const Mobility& m) {
                 joinNames(m.idleBodies).c_str());
   }
   std::printf("  steering   %s\n", steering.c_str());
+  const WheelGeometry& g = design.wheels[0];
+  std::printf("  alignment  camber %.2f deg, toe %.2f deg", g.camber / kDeg, g.toe / kDeg);
+  if (!std::isnan(g.caster)) {
+    std::printf(", caster %.2f deg, kingpin %.2f deg", g.caster / kDeg, g.kingpin / kDeg);
+  }
+  std::printf("\n");
+  if (!std::isnan(design.rollCenter)) {
+    std::printf("  roll       centre %.0f mm above the ground\n", design.rollCenter / kMm);
+  }
+  if (!std::isnan(g.motionRatio)) {
+    std::printf("  spring     moves %.3f mm per mm of wheel travel\n", g.motionRatio);
+  }
 }
 
 void describeTerrain(const TerrainSpec& spec) {
@@ -80,12 +94,12 @@ void checkFile(const std::string& argument, Diagnostics& diag) {
   if (kind == "suspension") {
     const auto spec = loadSuspension(*doc, diag);
     if (!spec) return;
-    const Assembly assembly = buildFixedChassis(*spec);
+    Assembly assembly = buildFixedChassis(*spec);
     const Mobility mobility = analyseMobility(assembly);
     judgeMobility(assembly, mobility, doc->name, diag);
     if (diag.hasErrors()) return;
     std::printf("%s: OK, suspension '%s'\n", argument.c_str(), spec->name.c_str());
-    describeSuspension(*spec, mobility);
+    describeSuspension(*spec, mobility, measureDesign(assembly));
   } else if (kind == "terrain") {
     const auto spec = loadTerrain(*doc, diag);
     if (!spec) return;
