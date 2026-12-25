@@ -112,7 +112,9 @@ TEST_CASE("the driving view runs, pauses, restarts and changes speed") {
     RunViewState now;
     std::vector<RunViewState> seen;
     const auto note = [&] { seen.push_back(now); };
-    const float left = 0.5f * (1280 - 420), y = 800 - 88 + 25;  // see RunView::drawControls
+    // See RunView::drawControls and drawCharts.
+    const float left = 0.5f * (1280 - 350 - 14 - 420), y = 800 - 88 + 25;
+    const float chartsLeft = 1280 - 350 - 14;
     Robot robot;
     robot.wait(20).then(note)                               // 0: running
         .key(KEY_SPACE).then(note).wait(5).then(note)       // 1, 2: paused
@@ -121,10 +123,14 @@ TEST_CASE("the driving view runs, pauses, restarts and changes speed") {
         .click(left + 195, y).click(left + 195, y).then(note)  // 5: slower
         .click(left + 122, y).then(note)                    // 6: restarted
         .key(KEY_W).key(KEY_F).key(KEY_V).then(note)        // 7: see-through wheels
-        .moveTo(600, 400).press().moveTo(700, 420).release().scroll(-2).wait(2);
+        .moveTo(600, 400).press().moveTo(700, 420).release().scroll(-2).wait(2)
+        .click(chartsLeft + 126, 38).then(note)             // 8: body charts
+        .click(chartsLeft + 205, 38).then(note)             // 9: grip charts
+        .moveTo(chartsLeft + 120, 200).wait(3)              // reading a value off a chart
+        .key(KEY_G).then(note).key(KEY_G).then(note);       // 10, 11: hidden and back
     viewRun(s, robot.options(), 0, &now);
 
-    REQUIRE(seen.size() == 8);
+    REQUIRE(seen.size() == 12);
     CHECK(seen[0].time > 0);
     CHECK(seen[1].playing == false);
     CHECK(seen[2].time == seen[1].time);
@@ -134,6 +140,11 @@ TEST_CASE("the driving view runs, pauses, restarts and changes speed") {
     CHECK(seen[5].playbackRate == 0.5);
     CHECK(seen[6].time < seen[5].time);
     CHECK(seen[7].wheels == WheelStyle::SeeThrough);
+    CHECK(seen[7].charts == 0);
+    CHECK(seen[8].charts == 1);
+    CHECK(seen[9].charts == 2);
+    CHECK(seen[10].charts == -1);
+    CHECK(seen[11].charts == 2);
   });
 }
 

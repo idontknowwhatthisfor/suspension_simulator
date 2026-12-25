@@ -14,7 +14,6 @@ inline constexpr Color kAxis{194, 194, 194, 255};
 inline constexpr Color kBorder{11, 11, 11, 26};
 inline constexpr Color kAccent{37, 125, 224, 255};
 inline constexpr Color kAccentPale{204, 227, 253, 255};
-inline constexpr Color kWarning{251, 179, 21, 255};
 inline constexpr Color kCritical{220, 60, 61, 255};
 
 // One colour per wheel, used for its line in every chart and its hub cap in

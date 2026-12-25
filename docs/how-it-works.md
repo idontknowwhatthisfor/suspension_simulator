@@ -1,0 +1,70 @@
+# How it works
+
+## Geometry
+
+Each joint is a set of equations that must equal zero, such as "these two points
+coincide" or "this rod keeps its length". `sweep` holds the chassis still, moves the
+wheel a little at a time, and solves for the position of every part with
+Newton-Raphson iteration. Joints close to better than a millionth of a millimetre.
+
+The steering axis and the roll centre are measured from how the parts actually move,
+not from ball joint positions, so they work for any linkage. A roll centre is where
+the ground would have to pivot, seen from the car.
+
+## Motion
+
+`run` steps through time, 1 ms at a time by default. Each step:
+
+1. finds where each wheel touches the ground,
+2. adds up springs, dampers, tires, brakes, drive and gravity,
+3. solves for the joint forces that keep every joint closed at the end of the step,
+4. removes any velocity that would pull joints apart in the next one.
+
+Steps 3 and 4 are the RATTLE method, which neither drains nor adds energy over time.
+Stiff springs and dampers are solved together with the motion they cause, so they
+stay stable. A run starts from the position where every force balances.
+
+## Tires and ground
+
+A fan of 85 spokes in each of three slices across the tire feels for the ground.
+Spokes that reach it early push back along themselves. A kerb therefore pushes the
+wheel backwards as well as up, and a gap narrower than the tire is bridged. On flat
+ground the result is exactly the vertical stiffness in the file. Past 70% of the
+sidewall, the rim takes over and the tire becomes nine times stiffer.
+
+Grip follows Pacejka's magic formula in its simplest form, with one limit shared by
+braking and cornering. It builds up over a short rolling distance, which also lets
+the brakes hold a parked car still.
+
+## What it has been checked against
+
+The test suite compares the program with theory or with independent solutions:
+
+| Test | Compared with |
+|---|---|
+| Camber, track change and motion ratio of a double wishbone | Hand-solved four-bar linkage |
+| Roll centre | Drawing-board construction |
+| Steering axis | The line through both ball joints |
+| Pendulum period, up to 120° swings | Exact elliptic integral |
+| Damped spring | Textbook solution, with error falling fourfold when the step is halved |
+| Quarter car | A separate Runge-Kutta solution |
+| Spinning wheel on an arm | Gyroscope precession formula |
+| Random roads | The ISO 8608 spectrum |
+| Cornering, braking and accelerating cars | Balance of forces and moments |
+
+These show that the equations are solved correctly. They do not show that a
+particular real car behaves the same way: that depends on the numbers in the files,
+the tire's most of all. Results have not been compared with measurements of a real
+vehicle.
+
+## Limits
+
+- **Parts are rigid.** Twist beams and leaf springs, which work by bending, can only
+  be approximated with several parts and springs.
+- **The ground is solid.** There is no mud, sand or snow that gives way.
+- **Tires are simplified.** The presets are typical values, good for comparing
+  designs. There is no self-aligning torque, temperature or wear.
+- **Drivetrains are simple.** Differentials are open, and there is no gearbox, clutch,
+  ABS or traction control.
+- **There is no air resistance or downforce.**
+- **Only the body's eight corners** can hit the ground, not its underside.

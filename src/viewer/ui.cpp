@@ -34,14 +34,23 @@ Font loadFont(const char* path) {
 
 bool inside(Vector2 p, Rectangle r) { return CheckCollisionPointRec(p, r); }
 
-// Linear interpolation of y at x; NaN outside the data.
-double sample(const std::vector<double>& xs, const std::vector<double>& ys, double x) {
-  if (xs.empty() || x < xs.front() || x > xs.back()) return std::nan("");
-  const auto it = std::lower_bound(xs.begin(), xs.end(), x);
-  const size_t i = static_cast<size_t>(it - xs.begin());
-  if (i == 0 || xs[i] == xs[i - 1]) return ys[i];
-  const double t = (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
-  return ys[i - 1] + t * (ys[i] - ys[i - 1]);
+// Turns a series into screen points. When there are more points than pixels,
+// each pixel column keeps its lowest and highest value, so no spike is lost.
+std::vector<Vector2> tracePoints(const std::vector<Vector2>& all) {
+  if (all.size() < 3 || all.back().x - all.front().x > static_cast<float>(all.size())) return all;
+  std::vector<Vector2> out;
+  for (size_t i = 0; i < all.size();) {
+    const float column = std::floor(all[i].x);
+    size_t low = i, high = i, end = i;
+    for (; end < all.size() && std::floor(all[end].x) == column; ++end) {
+      if (all[end].y < all[low].y) low = end;
+      if (all[end].y > all[high].y) high = end;
+    }
+    out.push_back(all[std::min(low, high)]);
+    if (low != high) out.push_back(all[std::max(low, high)]);
+    i = end;
+  }
+  return out;
 }
 
 }  // namespace
@@ -54,16 +63,26 @@ std::string formatNumber(double value, int decimals) {
   return out;
 }
 
-std::vector<double> niceTicks(double min, double max, int count) {
-  const double span = max - min;
-  if (!(span > 0) || count < 1) return {min};
-  // The smallest of 1, 2, 5, 10, 20... that gives no more than `count` gaps.
+double valueAt(const std::vector<double>& xs, const std::vector<double>& ys, double x) {
+  if (xs.empty() || ys.size() < xs.size() || x < xs.front() || x > xs.back()) return std::nan("");
+  const auto it = std::lower_bound(xs.begin(), xs.end(), x);
+  const size_t i = static_cast<size_t>(it - xs.begin());
+  if (i == 0 || xs[i] == xs[i - 1]) return ys[i];
+  const double t = (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+  return ys[i - 1] + t * (ys[i] - ys[i - 1]);
+}
+
+double tickStep(double span, int count) {
   const double power = std::pow(10.0, std::floor(std::log10(span / count)));
-  double step = power;
-  for (double m : {1.0, 2.0, 5.0, 10.0}) {
-    step = m * power;
-    if (span / step <= count * 1.001) break;
+  for (double m : {1.0, 2.0, 5.0}) {
+    if (span / (m * power) <= count * 1.001) return m * power;
   }
+  return 10 * power;
+}
+
+std::vector<double> niceTicks(double min, double max, int count) {
+  if (!(max > min) || count < 1) return {min};
+  const double step = tickStep(max - min, count);
   std::vector<double> ticks;
   for (double v = std::ceil(min / step - 1e-9) * step; v <= max + 1e-9 * step; v += step) {
     ticks.push_back(std::abs(v) < 1e-9 * step ? 0.0 : v);
@@ -169,7 +188,7 @@ void Ui::legend(float x, float y, const std::vector<Series>& series) const {
 std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<double> current,
                                 bool showXLabels, const std::string& xUnit,
                                 std::optional<double> hovered) {
-  constexpr float kHeader = 20, kLeft = 44, kRight = 8, kBottom = 20;
+  constexpr float kHeader = 24, kLeft = 44, kRight = 8, kBottom = 20;
   const Rectangle plot{r.x + kLeft, r.y + kHeader, r.width - kLeft - kRight,
                        r.height - kHeader - (showXLabels ? kBottom : 6)};
 
@@ -190,9 +209,17 @@ std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<d
     lo = mid - 0.5 * least;
     hi = mid + 0.5 * least;
   }
-  const double pad = 0.08 * (hi - lo);
-  lo -= pad;
-  hi += pad;
+  const int tickCount = std::max(2, static_cast<int>(std::lround(plot.height / 24)));
+  if (c.live) {
+    // Whole tick steps, so the scale jumps now and then instead of swimming.
+    const double step = tickStep(hi - lo, tickCount);
+    lo = std::floor(lo / step + 1e-6) * step;
+    hi = std::ceil(hi / step - 1e-6) * step;
+  } else {
+    const double pad = 0.08 * (hi - lo);
+    lo -= pad;
+    hi += pad;
+  }
 
   const auto toX = [&](double x) {
     return plot.x + plot.width * static_cast<float>((x - c.xMin) / (c.xMax - c.xMin));
@@ -202,7 +229,7 @@ std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<d
   };
 
   // Recessive grid, then the zero line a shade darker.
-  const std::vector<double> ticks = niceTicks(lo, hi, std::max(2, static_cast<int>(std::lround(plot.height / 24))));
+  const std::vector<double> ticks = niceTicks(lo, hi, tickCount);
   int tickDecimals = 0;
   if (ticks.size() > 1) {
     tickDecimals = std::max(0, static_cast<int>(std::ceil(-std::log10(ticks[1] - ticks[0]) - 1e-9)));
@@ -224,7 +251,8 @@ std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<d
   for (const auto& s : c.series) {
     std::vector<Vector2> run;
     const auto flush = [&] {
-      if (run.size() > 1) DrawSplineLinear(run.data(), static_cast<int>(run.size()), 2, s.color);
+      const std::vector<Vector2> line = tracePoints(run);
+      if (line.size() > 1) DrawSplineLinear(line.data(), static_cast<int>(line.size()), 2, s.color);
       run.clear();
     };
     for (size_t i = 0; i < s.y.size() && i < c.x.size(); ++i) {
@@ -246,7 +274,7 @@ std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<d
   }
   if (shown) {
     for (const auto& s : c.series) {
-      const double y = sample(c.x, s.y, *shown);
+      const double y = valueAt(c.x, s.y, *shown);
       if (std::isnan(y)) continue;
       DrawCircleV({toX(*shown), toY(y)}, 6, theme::kSurface);
       DrawCircleV({toX(*shown), toY(y)}, 4, s.color);
@@ -259,9 +287,10 @@ std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<d
   text(c.unit, r.x + 4 + textWidth(c.title, 15, true) + 6, r.y + 1, 13, theme::kInkSoft);
   if (shown) {
     float x = r.x + r.width - kRight;
-    for (size_t i = c.series.size(); i-- > 0;) {
+    // More than two values would crowd the title; readout() lists those.
+    for (size_t i = c.series.size() > 2 ? 0 : c.series.size(); i-- > 0;) {
       const Series& s = c.series[i];
-      const std::string value = formatNumber(sample(c.x, s.y, *shown), c.decimals);
+      const std::string value = formatNumber(valueAt(c.x, s.y, *shown), c.decimals);
       text(value, x, r.y, 15, theme::kInk, Align::Right, true);
       x -= textWidth(value, 15, true) + 5;
       if (c.series.size() > 1) {
@@ -270,7 +299,7 @@ std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<d
       }
       x -= 10;
     }
-    if (under) {
+    if (under && c.series.size() <= 2) {
       // Where the pointer is, just above the axis.
       const std::string at = formatNumber(*under, 1) + " " + xUnit;
       const float half = 0.5f * textWidth(at, 13) + 5;
@@ -280,6 +309,28 @@ std::optional<double> Ui::chart(Rectangle r, const LineChart& c, std::optional<d
     }
   }
   return under;
+}
+
+void Ui::readout(const LineChart& c, double x, const std::string& heading) const {
+  const Vector2 mouse = pointer();
+  float names = textWidth(heading, 13), values = 0;
+  for (const auto& s : c.series) {
+    names = std::max(names, 20 + textWidth(s.name, 13));
+    values = std::max(values, textWidth(formatNumber(valueAt(c.x, s.y, x), c.decimals), 14, true));
+  }
+  const float width = values + names + 38, height = 32 + 19 * static_cast<float>(c.series.size());
+  const Rectangle r{mouse.x - width - 16, mouse.y - 0.5f * height, width, height};
+  DrawRectangleRounded({r.x - 1, r.y - 1, r.width + 2, r.height + 2}, 0.12f, 6, theme::kAxis);
+  DrawRectangleRounded(r, 0.12f, 6, theme::kSurface);
+  text(heading, r.x + 12, r.y + 8, 13, theme::kInkSoft);
+  float y = r.y + 27;
+  for (const auto& s : c.series) {
+    text(formatNumber(valueAt(c.x, s.y, x), c.decimals), r.x + 12 + values, y - 1, 14, theme::kInk, Align::Right,
+         true);
+    DrawLineEx({r.x + 22 + values, y + 7}, {r.x + 34 + values, y + 7}, 3, s.color);
+    text(s.name, r.x + 40 + values, y, 13, theme::kInkSoft);
+    y += 19;
+  }
 }
 
 }  // namespace susp

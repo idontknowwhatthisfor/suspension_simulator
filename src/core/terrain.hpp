@@ -1,6 +1,7 @@
 // The ground described by a terrain file.
 #pragma once
 
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -16,6 +17,9 @@ class HeightLayer {
  public:
   virtual ~HeightLayer() = default;
   virtual double height(double x, double y) const = 0;
+  // Outside this stretch of road the layer is zero, so it can be skipped.
+  double from = -std::numeric_limits<double>::infinity();
+  double to = std::numeric_limits<double>::infinity();
 };
 
 class Terrain : public Ground {

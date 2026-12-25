@@ -1,0 +1,72 @@
+# Vehicle and maneuver files
+
+## Vehicles
+
+A vehicle is a chassis on two or more axles, each with a suspension file.
+
+```bash
+susp_sim template vehicle sports_sedan > my_car.yaml
+susp_sim check my_car.yaml
+```
+
+**Axes:** x forward, y left, z up, with the origin on the ground midway between the
+front wheels. **Units:** lengths in mm, everything else in SI units.
+
+```yaml
+version: 1
+kind: vehicle
+name: my_car
+chassis: {mass: 1400, com: [-1350, 0, 540], inertia: [480, 2100, 2350]}
+axles:
+  - {name: front, suspension: double_wishbone, x: 0, steered: true, brake_share: 0.65}
+  - {name: rear, suspension: multilink, x: -2700, drive_share: 1, brake_share: 0.35}
+steering: {rack_travel: 65}
+engine: {max_wheel_torque: 3600, max_power: 180000}
+brakes: {max_wheel_torque: 6500}
+body: {size: [4600, 1500, 1420], front_overhang: 850, clearance: 150}
+```
+
+| Section | Keys |
+|---|---|
+| `chassis` | `mass` without wheels and suspension parts, `com`, and `inertia` as in a suspension file |
+| `axles` | See below |
+| `steering` | `rack_travel` in mm each way at full lock |
+| `engine` | `max_wheel_torque` in N·m on all driven wheels together, and `max_power` in W |
+| `brakes` | `max_wheel_torque` in N·m on all wheels together |
+| `body` | Outline used for drawing and for hitting the ground: `size` as `[length, width, height]`, `front_overhang` ahead of the front axle, `clearance` below. All optional |
+
+| Axle key | Meaning |
+|---|---|
+| `name` | Appears in results, such as `front_left_load_N` |
+| `suspension` | A file relative to this one, or a starter file's name |
+| `x` | Where the suspension's origin goes. Negative behind the front axle |
+| `steered` | `true` to connect it to the steering |
+| `steer_ratio` | Rack travel relative to the front. Negative turns the other way, for rear steering |
+| `drive_share`, `brake_share` | How the axles divide the torque. 1 and 1 is half each |
+
+The program works out by itself which way each rack must move to turn left.
+
+## Maneuvers
+
+A maneuver says what the driver does. Choose one with `--maneuver`; the default is
+`cruise`.
+
+```yaml
+version: 1
+kind: maneuver
+name: brake_in_a_turn
+speed: 20
+duration: 6
+throttle: 0
+brake: [[2.0, 0], [2.2, 0.5]]
+steer: [[0.5, 0], [0.8, 0.1]]
+```
+
+| Key | Meaning |
+|---|---|
+| `speed` | m/s at the start |
+| `duration` | s. Left out, the run ends with the terrain |
+| `throttle`, `brake` | 0 to 1. Leave out both to hold the starting speed |
+| `steer` | −1 (full right) to 1 (full left). Leave it out to stay in the middle of the road |
+
+Each is a number, or a list of `[time, value]` pairs joined by straight lines.

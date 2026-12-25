@@ -283,6 +283,21 @@ void Simulation::moveGuide(double h) {
   if (assembly_.guide) assembly_.guide->position += h * assembly_.guide->velocity;
 }
 
+MatX Simulation::couple(const MatX& jacobian, const MatX& response) const {
+  MatX out = MatX::Zero(jacobian.rows(), response.cols());
+  int row = 0;
+  for (const auto* c : constraints_) {
+    const int rows = c->rows();
+    for (int body : {c->bodyA, c->bodyB}) {
+      const int at = assembly_.system.offset(body);
+      if (at < 0 || rows == 0) continue;
+      out.middleRows(row, rows).noalias() += jacobian.block(row, at, rows, 6) * response.middleRows<6>(at);
+    }
+    row += rows;
+  }
+  return out;
+}
+
 std::string Simulation::worstJoint() const {
   int row = 0;
   double worst = -1;
@@ -311,7 +326,7 @@ void Simulation::step() {
   } else {
     // Velocity change per unit of impulse in each joint equation.
     const MatX response = mass.solve(now_.jacobian.transpose());
-    MatX coupling = now_.jacobian * response;
+    MatX coupling = couple(now_.jacobian, response);
     soften(coupling);
     const Eigen::PartialPivLU<MatX> joints(coupling);
 
@@ -405,7 +420,7 @@ SettleResult Simulation::settle() {
     double error = 0;
     if (now_.error.size()) {
       const MatX response = mass.solve(now_.jacobian.transpose());
-      MatX coupling = now_.jacobian * response;
+      MatX coupling = couple(now_.jacobian, response);
       const VecX give = soften(coupling);
       // Counting the give from the previous answer makes it vanish as the
       // solution settles; otherwise the large steps used here would show it.

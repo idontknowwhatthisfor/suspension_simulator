@@ -16,6 +16,7 @@ struct RunViewState {
   bool finished = false;
   WheelStyle wheels = WheelStyle::Solid;
   bool manual = false;  // the user is driving
+  int charts = 0;       // which set of charts is shown, or -1 for none
   DriverInput input;    // pedals and steering of a vehicle
 };
 

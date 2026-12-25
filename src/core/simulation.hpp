@@ -79,9 +79,6 @@ class Simulation {
 
   const std::vector<WheelOutput>& wheels() const { return wheels_; }
   const std::vector<ForceOutput>& forces() const { return forces_; }
-  // Force or torque carried by every joint equation, in the order of
-  // Assembly::system.constraints().
-  const VecX& jointForces() const { return jointForces_; }
   double jointError() const { return jointError_; }  // m or rad, after the last step
   // Acceleration of a body's centre of mass over the last step, m/s^2.
   Vec3 acceleration(int body) const;
@@ -109,6 +106,8 @@ class Simulation {
                std::vector<Pose>& to) const;
   void moveGuide(double h);
   void release();
+  // jacobian * response, using that each joint only involves two bodies.
+  MatX couple(const MatX& jacobian, const MatX& response) const;
   // Name of the joint with the largest error.
   std::string worstJoint() const;
 
@@ -123,7 +122,7 @@ class Simulation {
   SimulationState state_;
   std::vector<WheelOutput> wheels_;
   std::vector<ForceOutput> forces_;
-  VecX jointForces_;
+  VecX jointForces_;  // N or N m carried by each joint equation
   double jointError_ = 0, bodyContact_ = 0;
   std::vector<double> racks_;
 

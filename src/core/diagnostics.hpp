@@ -24,7 +24,6 @@ class Diagnostics {
 
   const std::vector<Diagnostic>& all() const { return items_; }
   int errorCount() const;
-  int warningCount() const { return static_cast<int>(items_.size()) - errorCount(); }
   bool hasErrors() const { return errorCount() > 0; }
 
   // One line per problem, ordered by file and line.

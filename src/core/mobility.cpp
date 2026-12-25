@@ -1,6 +1,7 @@
 #include "core/mobility.hpp"
 
 #include <Eigen/SVD>
+#include <set>
 
 namespace susp {
 
@@ -37,6 +38,25 @@ Mobility analyseMobility(const Assembly& assembly) {
     if (c % 6 >= 3) scaled.col(c) /= kLengthScale;
   }
   const MatX motions = nullSpace(scaled, &out.independent);
+
+  std::set<std::string> bushings;
+  for (const auto& j : assembly.joints) {
+    if (j.type == JointType::Bushing) bushings.insert(j.name);
+  }
+  MatX rigid(0, scaled.cols());
+  int row = 0;
+  for (const auto* c : system.constraints()) {
+    if (!bushings.count(c->name)) {
+      rigid.conservativeResize(rigid.rows() + c->rows(), Eigen::NoChange);
+      rigid.bottomRows(c->rows()) = scaled.middleRows(row, c->rows());
+    }
+    row += c->rows();
+  }
+  if (rigid.rows() > 0) {
+    int rank = 0;
+    nullSpace(rigid, &rank);
+    out.redundant = static_cast<int>(rigid.rows()) - rank;
+  }
 
   // Velocity of every wheel carrier (centre and rotation) for each motion.
   const int wheels = static_cast<int>(assembly.wheels.size());
@@ -86,9 +106,9 @@ void judgeMobility(const Assembly& assembly, const Mobility& mobility, const std
                    ", but each wheel should only be free to move up and down. A link or joint is "
                    "probably missing");
   }
-  if (mobility.redundant() > 0) {
+  if (mobility.redundant > 0) {
     diag.warning(file, 0,
-                 std::to_string(mobility.redundant()) +
+                 std::to_string(mobility.redundant) +
                      " joint equation(s) repeat what others already enforce. The motion is still "
                      "correct, but the load shared between those joints cannot be worked out");
   }

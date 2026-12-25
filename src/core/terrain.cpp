@@ -161,7 +161,7 @@ class Roughness : public HeightLayer {
 
 class Bump : public HeightLayer {
  public:
-  explicit Bump(const BumpLayer& s) : s_(s) {}
+  explicit Bump(const BumpLayer& s) : s_(s) { from = s.x, to = s.x + s.length; }
   double height(double x, double y) const override {
     const double t = (x - s_.x) / s_.length;
     if (t <= 0 || t >= 1) return 0;
@@ -174,7 +174,7 @@ class Bump : public HeightLayer {
 
 class Step : public HeightLayer {
  public:
-  explicit Step(const StepLayer& s) : s_(s) {}
+  explicit Step(const StepLayer& s) : s_(s) { from = s.x; }
   double height(double x, double) const override {
     return s_.height * std::clamp((x - s_.x) / s_.ramp, 0.0, 1.0);
   }
@@ -185,7 +185,7 @@ class Step : public HeightLayer {
 
 class Slope : public HeightLayer {
  public:
-  explicit Slope(const SlopeLayer& s) : s_(s), grade_(std::tan(s.angle)) {}
+  explicit Slope(const SlopeLayer& s) : s_(s), grade_(std::tan(s.angle)) { from = s.x; }
   double height(double x, double) const override {
     // Ease in and out over a short distance instead of a sharp crease.
     const double ease = std::min(1.0, 0.25 * s_.length);
@@ -206,7 +206,7 @@ class Slope : public HeightLayer {
 
 class Sine : public HeightLayer {
  public:
-  explicit Sine(const SineLayer& s) : s_(s) {}
+  explicit Sine(const SineLayer& s) : s_(s) { from = s.x, to = s.x + s.length; }
   double height(double x, double y) const override {
     const double t = x - s_.x;
     if (t <= 0 || t >= s_.length) return 0;
@@ -222,7 +222,7 @@ class Sine : public HeightLayer {
 
 class Pothole : public HeightLayer {
  public:
-  explicit Pothole(const PotholeLayer& s) : s_(s) {}
+  explicit Pothole(const PotholeLayer& s) : s_(s) { from = s.x, to = s.x + s.length; }
   double height(double x, double y) const override {
     const double t = x - s_.x;
     if (t <= 0 || t >= s_.length) return 0;
@@ -236,7 +236,7 @@ class Pothole : public HeightLayer {
 
 class Ditch : public HeightLayer {
  public:
-  explicit Ditch(const DitchLayer& s) : s_(s) {}
+  explicit Ditch(const DitchLayer& s) : s_(s) { from = s.x, to = s.x + s.length; }
   double height(double x, double) const override {
     const double t = (x - s_.x) / s_.length;
     return t <= 0 || t >= 1 ? 0 : -s_.depth * 0.5 * (1 - std::cos(2 * kPi * t));
@@ -260,7 +260,8 @@ class Heightmap : public HeightLayer {
     auto map = std::unique_ptr<Heightmap>(new Heightmap);
     map->width_ = s.width > 0 ? s.width : roadWidth;
     map->length_ = s.length > 0 ? s.length : map->width_ * width / height;
-    map->x_ = s.x;
+    map->x_ = map->from = s.x;
+    map->to = s.x + map->length_;
     map->y_ = s.y;
     map->grid_ = Grid(width, height, s.x, s.y - 0.5 * map->width_, map->length_ / (width - 1),
                       map->width_ / (height - 1));
@@ -391,7 +392,9 @@ double Terrain::height(double x, double y) const {
   x = std::clamp(x, 0.0, spec_.length);
   y = std::clamp(y, -0.5 * spec_.width, 0.5 * spec_.width);
   double h = 0;
-  for (const auto& layer : layers_) h += layer->height(x, y);
+  for (const auto& layer : layers_) {
+    if (x >= layer->from && x <= layer->to) h += layer->height(x, y);
+  }
   return h;
 }
 

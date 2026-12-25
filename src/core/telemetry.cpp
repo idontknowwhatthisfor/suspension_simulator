@@ -69,10 +69,10 @@ Telemetry::Telemetry(const Simulation& simulation, const Driver* driver) : simul
         index, w.name);
     add(prefix + "load_N", "Wheel load", "N", [this, i] { return simulation_.wheels()[i].load; }, index,
         w.name);
-    add(prefix + "camber_deg", "Camber to the road", "deg",
-        [=, this, &w] {
+    add(prefix + "camber_deg", "Camber", "deg",  // from vertical
+        [=, &w] {
           const Vec3 outboard = w.side * (wheelPose().R * w.axis);
-          return -std::asin(std::clamp(outboard.dot(simulation_.wheels()[i].contact.normal), -1.0, 1.0)) / kDeg;
+          return -std::asin(std::clamp(outboard.z(), -1.0, 1.0)) / kDeg;
         },
         index, w.name);
     add(prefix + "grip_x_N", "Drive and brake grip", "N", [this, i] { return simulation_.wheels()[i].gripX; },

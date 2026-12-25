@@ -106,7 +106,7 @@ TEST_CASE("every template lets each wheel move in exactly one way") {
     CHECK(a.wheels.size() == 2);
     CHECK(m.wheelMotions == 2);
     CHECK(m.idle() == 0);
-    CHECK(m.redundant() == 0);
+    CHECK(m.redundant == 0);
     CHECK(m.canTravel == std::vector<bool>{true, true});
     Diagnostics diag;
     judgeMobility(a, m, name, diag);
@@ -142,6 +142,14 @@ TEST_CASE("linkages that cannot work are explained") {
     const std::string v = verdict(text);
     CHECK_THAT(v, ContainsSubstring("6 joint equation(s) repeat"));
     CHECK_THAT(v, !ContainsSubstring("error"));
+  }
+  SECTION("two bushings on one arm are not a mistake") {
+    const std::string bushing = "axis: [lca_front, lca_rear], stiffness: {radial: 8.0e6}}";
+    const std::string text = edited(
+        base, "  - {type: revolute,  bodies: [chassis, lower_arm], axis: [lca_front, lca_rear]}",
+        "  - {type: bushing, bodies: [chassis, lower_arm], at: lca_front, " + bushing +
+            "\n  - {type: bushing, bodies: [chassis, lower_arm], at: lca_rear, " + bushing);
+    CHECK(verdict(text).empty());
   }
   SECTION("a part that spins freely is harmless") {
     // A strut rod on a cylindrical joint can turn about its own axis.

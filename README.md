@@ -1,22 +1,40 @@
 # susp_sim
 
-Simulates any suspension geometry over any terrain. Both are described in text
-files that follow the templates built into the program, so a new design needs no
-programming.
+Simulates any suspension geometry over any terrain. Suspensions, terrains and
+vehicles are text files that follow the templates built into the program, so a new
+design needs no programming.
+
+![An off-roader crossing a trail, with live charts of each wheel](docs/images/run.png)
+
+- **Any linkage of rigid parts**: wishbones, struts, multilink, trailing arms, solid
+  axles, pushrods and rockers, or something new.
+- **Any solid ground**: random roads of a given ISO 8608 class, bumps, kerbs, hills,
+  potholes, ditches, heightmap pictures, measured profiles and 3D models.
+- **Alignment sweeps**: camber, toe, caster, track change, motion ratio and roll centre.
+- **Complete vehicles** with steering, drive and brakes, live in 3D or straight to CSV.
 
 ## Build
 
-Needs CMake 3.28+ and a C++20 compiler. The first build downloads its libraries
-(Eigen, yaml-cpp, raylib and, for the tests, Catch2).
+Needs CMake 3.28+ and a C++20 compiler. The first build downloads its libraries:
+Eigen, yaml-cpp, raylib and, for the tests, Catch2.
 
 ```bash
 cmake -S . -B build
-cmake --build build -j
+cmake --build build -j4
 ```
+
+Add `-DSUSP_BUILD_VIEWER=OFF` to the first command to leave out the 3D view. Built
+and tested on macOS with Apple Clang.
 
 ## Use
 
-List the starter files, save the ones you want, and edit them:
+Drive one of the starter cars. The arrow keys let you take over:
+
+```bash
+./build/susp_sim run off_roader off_road --speed 5 --view
+```
+
+To make your own, list the starter files, save the ones you want and edit them:
 
 ```bash
 ./build/susp_sim template
@@ -31,29 +49,33 @@ List the starter files, save the ones you want, and edit them:
 ./build/susp_sim check my_suspension.yaml my_road.yaml my_car.yaml
 ```
 
-`sweep` moves a wheel through its travel and measures its alignment: camber,
-toe, caster, track change, motion ratio and roll centre height. Use `--steer` to
-move the steering rack instead.
+`sweep` moves a wheel through its travel, or the steering rack with `--steer`, and
+measures the alignment:
 
 ```bash
 ./build/susp_sim sweep my_suspension.yaml --travel -80:80 --csv alignment.csv
 ./build/susp_sim sweep my_suspension.yaml --view
 ```
 
-`run` drives a vehicle, or a single suspension on a test rig, over a terrain:
+`run` drives a vehicle over a terrain. A suspension on its own is put on a test rig:
 
 ```bash
-./build/susp_sim run my_car.yaml my_road.yaml --speed 15 --view
 ./build/susp_sim run my_car.yaml my_road.yaml --speed 15 --csv results.csv
 ./build/susp_sim run my_car.yaml skid_pad --maneuver lane_change --view
 ./build/susp_sim run my_suspension.yaml my_road.yaml --speed 10 --view
 ```
 
-In the 3D view of a vehicle, the arrow keys let you drive it yourself.
+Anywhere a file is expected, the name of a starter file works too. Run
+`./build/susp_sim help` for every option.
 
-Anywhere a file is expected, the name of a starter file works too, so
-`./build/susp_sim run off_roader off_road --speed 5 --view` runs without any
-files of your own. `examples/every_layer.yaml` shows every kind of terrain.
+![A double wishbone suspension leaning, with charts of its alignment](docs/images/sweep.png)
+
+## Documentation
+
+- [Suspension files](docs/suspension-format.md)
+- [Terrain files](docs/terrain-format.md)
+- [Vehicle and maneuver files](docs/vehicle-format.md)
+- [How it works, what it was checked against, and its limits](docs/how-it-works.md)
 
 ## Test
 

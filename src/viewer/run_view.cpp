@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 
+#include "core/telemetry.hpp"
 #include "viewer/body_art.hpp"
 #include "viewer/terrain_art.hpp"
 #include "viewer/theme.hpp"
@@ -13,6 +14,9 @@ namespace susp {
 namespace {
 
 constexpr float kMargin = 14;
+constexpr float kChartPanelWidth = 350;
+constexpr double kChartSeconds = 8;      // length of the live charts
+constexpr double kSampleTime = 0.01;     // s between chart points
 constexpr double kRates[] = {0.05, 0.1, 0.25, 0.5, 1, 2, 4};
 
 // Directions to look from, relative to the car: from ahead and to the left,
@@ -21,6 +25,26 @@ struct Viewpoint {
   double yaw, pitch;  // degrees
 };
 constexpr Viewpoint kViewpoints[] = {{35, 14}, {168, 14}, {90, 5}, {180, 80}};
+
+// Groups of measurements shown together, by the names Telemetry gives them.
+// Those a scenario does not have are left out.
+struct ChartSet {
+  const char* label;
+  std::vector<const char*> measures;
+};
+const std::vector<ChartSet> kChartSets{
+    {"Wheels", {"Wheel load", "Wheel travel", "Spring and damper force", "Camber"}},
+    {"Body", {"Vertical acceleration", "Sideways acceleration", "Forward acceleration", "Roll", "Pitch"}},
+    {"Grip", {"Side grip", "Drive and brake grip", "Turning rate"}},
+};
+
+// Smallest sensible vertical range for each unit.
+double leastSpan(const std::string& unit) {
+  if (unit == "N") return 1000;
+  if (unit == "mm") return 20;
+  if (unit == "g") return 0.2;
+  return 1;
+}
 
 class RunView {
  public:
@@ -40,7 +64,7 @@ class RunView {
                   interface(ui);
                   if (state) {
                     *state = {simulation_->state().time, kRates[rate_], playing_, finished_, style_,
-                              manual_.has_value(),
+                              manual_.has_value(), showCharts_ ? chartSet_ : -1,
                               run_->driver() ? run_->driver()->input() : DriverInput{}};
                   }
                 });
@@ -48,9 +72,12 @@ class RunView {
 
  private:
   void restart() {
-    art_.reset();  // refers to the old simulation's model
+    telemetry_.reset();  // these refer to the old simulation
+    art_.reset();
     run_ = scenario_.start();
     simulation_ = &run_->simulation();
+    telemetry_ = std::make_unique<Telemetry>(*simulation_, run_->driver());
+    telemetry_->sample();
     art_ = std::make_unique<SuspensionArt>(simulation_->assembly());
     behind_ = 0;
     finished_ = false;
@@ -84,7 +111,9 @@ class RunView {
     const Viewpoint& v = kViewpoints[viewpoint_];
     turn_ = v.yaw * kDeg;
     camera_.pitch = v.pitch * kDeg;
-    camera_.distance = 5.2 * track + 1.25 * (front - rear);
+    // Step back when the charts leave little room beside them.
+    const double room = (window_.width() - kChartPanelWidth) / window_.height();
+    camera_.distance = (5.2 * track + 1.25 * (front - rear)) * std::max(1.0, 1.15 / room);
     offset_ = Vec3(0, 0, scenario_.vehicle() ? 0.15 : -0.1);
   }
 
@@ -95,6 +124,7 @@ class RunView {
       while (behind_ > 0 && !finished_) {
         run_->step(manual_);
         behind_ -= simulation_->timeStep();
+        if (simulation_->state().time - telemetry_->time().back() > kSampleTime - 1e-9) telemetry_->sample();
         finished_ = scenario_.finished(*simulation_);
         // Never let the window freeze: if the computer cannot keep up, the
         // picture runs slower than real time instead.
@@ -138,6 +168,7 @@ class RunView {
       if (IsKeyPressed(KEY_V)) resetView();
       if (IsKeyPressed(KEY_F)) arrows_ = !arrows_;
       if (IsKeyPressed(KEY_B)) showBody_ = !showBody_;
+      if (IsKeyPressed(KEY_G)) showCharts_ = !showCharts_;
       if (IsKeyPressed(KEY_C)) {
         viewpoint_ = (viewpoint_ + 1) % static_cast<int>(std::size(kViewpoints));
         resetView();
@@ -173,6 +204,7 @@ class RunView {
 
   void scene(Renderer& r) {
     const auto& state = simulation_->state();
+    camera_.shift = showCharts_ ? 0.5 * (kChartPanelWidth + kMargin) / window_.height() : 0;
     std::vector<double> racks;
     for (size_t i = 0; i < simulation_->assembly().suspensions.size(); ++i) {
       racks.push_back(simulation_->rack(static_cast<int>(i)));
@@ -229,8 +261,9 @@ class RunView {
     drawHeader(ui);
     drawControls(ui);
     if (run_->driver()) drawPedals(ui);
+    if (showCharts_) drawCharts(ui);
     const std::string help = std::string("Drag to turn  \u00B7  scroll to zoom  \u00B7  Space pauses  \u00B7  "
-                                         ", and . change speed  \u00B7  C camera  \u00B7  W wheels  \u00B7  F forces") +
+                                         ", and . change speed  \u00B7  C camera  \u00B7  W wheels  \u00B7  F forces  \u00B7  G charts") +
                              (body_ ? "  \u00B7  B body  \u00B7  arrow keys drive" : "");
     ui.text(help, kMargin + 2, window_.height() - 26, 13, theme::kInkSoft);
     if (!message_.empty()) {
@@ -280,9 +313,78 @@ class RunView {
     row(78, "Brake", in.brake, 0);
   }
 
+  void drawCharts(Ui& ui) {
+    const double now = telemetry_->time().back();
+    LineChart base;
+    base.live = true;
+    base.xMin = std::max(0.0, now - kChartSeconds);
+    base.xMax = base.xMin + kChartSeconds;
+    const auto& time = telemetry_->time();
+    const auto first = std::lower_bound(time.begin(), time.end(), base.xMin) - time.begin();
+    base.x.assign(time.begin() + first, time.end());
+
+    std::vector<LineChart> charts;
+    for (const char* measure : kChartSets[static_cast<size_t>(chartSet_)].measures) {
+      LineChart c = base;
+      c.title = measure;
+      for (const Channel& channel : telemetry_->channels()) {
+        if (channel.measure != measure) continue;
+        c.unit = channel.unit;
+        c.series.push_back({channel.label,
+                            channel.wheel >= 0 ? theme::kSeries[channel.wheel % 4] : theme::kInkSoft,
+                            {channel.values.begin() + first, channel.values.end()}});
+      }
+      c.minSpan = leastSpan(c.unit);
+      c.decimals = c.unit == "N" || c.unit == "mm" ? 0 : c.unit == "g" ? 2 : 1;
+      if (!c.series.empty()) charts.push_back(std::move(c));
+    }
+
+    const bool wheels = !charts.empty() && charts[0].series.size() > 1;
+    const float top = 48, legend = wheels ? (charts[0].series.size() > 2 ? 42.0f : 24.0f) : 0, axis = 36;
+    const float available = window_.height() - kMargin - 104 - top - legend - axis;
+    const float each = std::min(150.0f, available / static_cast<float>(std::max<size_t>(1, charts.size())));
+    const Rectangle r{window_.width() - kChartPanelWidth - kMargin, kMargin, kChartPanelWidth,
+                      top + legend + axis + each * static_cast<float>(charts.size())};
+    ui.panel(r);
+    float x = r.x + 10;
+    for (size_t i = 0; i < kChartSets.size(); ++i) {
+      if (ui.button({x, r.y + 10, 74, 28}, kChartSets[i].label, chartSet_ == static_cast<int>(i))) {
+        chartSet_ = static_cast<int>(i);
+        return;  // the rest of this frame would show the old set
+      }
+      x += 79;
+    }
+    float y = r.y + top;
+    if (wheels) {
+      // Two wheels to a row.
+      const auto& all = charts[0].series;
+      for (size_t i = 0; i < all.size(); i += 2) {
+        ui.legend(r.x + 14, y, {all[i]});
+        if (i + 1 < all.size()) ui.legend(r.x + 150, y, {all[i + 1]});
+        y += 18;
+      }
+      y = r.y + top + legend;
+    }
+    std::optional<double> hovered;
+    const LineChart* over = nullptr;
+    for (size_t i = 0; i < charts.size(); ++i) {
+      const bool last = i + 1 == charts.size();
+      const auto under = ui.chart({r.x + 8, y, r.width - 16, each - 6 + (last ? 14 : 0)}, charts[i],
+                                  std::nullopt, last, "s", hovered_);
+      if (under) hovered = under, over = &charts[i];
+      y += each;
+    }
+    ui.text("seconds", r.x + r.width / 2 + 18, y + 11, 13, theme::kInkSoft, Ui::Align::Center);
+    if (over && over->series.size() > 2 && *hovered <= now) {
+      ui.readout(*over, *hovered, over->title + ", " + over->unit + " at " + formatNumber(*hovered, 2) + " s");
+    }
+    hovered_ = hovered;
+  }
+
   void drawControls(Ui& ui) {
     const float width = 420;
-    const Rectangle r{0.5f * (window_.width() - width), window_.height() - 88, width, 50};
+    const float room = window_.width() - (showCharts_ ? kChartPanelWidth + kMargin : 0);
+    const Rectangle r{0.5f * (room - width), window_.height() - 88, width, 50};
     ui.panel(r);
     if (ui.button({r.x + 10, r.y + 10, 72, 30}, finished_ ? "Again" : playing_ ? "Pause" : "Play", false)) {
       if (finished_) {
@@ -314,6 +416,7 @@ class RunView {
   const Simulation* simulation_ = nullptr;  // the one in run_
   std::unique_ptr<SuspensionArt> art_;
   std::unique_ptr<BodyArt> body_;  // vehicles only
+  std::unique_ptr<Telemetry> telemetry_;
   std::optional<DriverInput> manual_;
   OrbitCamera camera_;
   Vec3 follow_ = Vec3::Zero(), offset_ = Vec3::Zero();
@@ -322,7 +425,9 @@ class RunView {
 
   double screenshotAt_ = 0, behind_ = 0;
   int rate_ = 4;
-  bool playing_ = true, finished_ = false, arrows_ = true, showBody_ = true, pointerTaken_ = false;
+  bool playing_ = true, finished_ = false, arrows_ = true, showBody_ = true, showCharts_ = true, pointerTaken_ = false;
+  int chartSet_ = 0;
+  std::optional<double> hovered_;  // time under the pointer, on any chart
   WheelStyle style_ = WheelStyle::Solid;
   std::string message_;
 };

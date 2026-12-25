@@ -29,6 +29,7 @@ struct LineChart {
   std::vector<Series> series;
   double xMin = 0, xMax = 1;
   double minSpan = 0;     // smallest vertical range, so noise is not blown up
+  bool live = false;      // moving data: the scale changes in whole tick steps
   bool includeZero = false;
 };
 
@@ -58,6 +59,8 @@ class Ui {
   std::optional<double> chart(Rectangle r, const LineChart& chart, std::optional<double> current,
                               bool showXLabels, const std::string& xUnit,
                               std::optional<double> hovered = std::nullopt);
+  // A small card beside the pointer listing the value of every series at x.
+  void readout(const LineChart& chart, double x, const std::string& heading) const;
   // Coloured keys for charts with more than one series.
   void legend(float x, float y, const std::vector<Series>& series) const;
 
@@ -76,9 +79,15 @@ class Ui {
   int activeSlider_ = 0;
 };
 
+// The smallest of 1, 2, 5, 10, 20... that splits `span` into at most `count` gaps.
+double tickStep(double span, int count);
+
 // Round tick values that cover [min, max], about `count` of them.
 std::vector<double> niceTicks(double min, double max, int count);
 
 std::string formatNumber(double value, int decimals);
+
+// The value of a series at x, between its two nearest points; NaN outside.
+double valueAt(const std::vector<double>& xs, const std::vector<double>& ys, double x);
 
 }  // namespace susp
