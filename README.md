@@ -12,6 +12,8 @@ design needs no programming.
   potholes, ditches, heightmap pictures, measured profiles and 3D models.
 - **Alignment sweeps**: camber, toe, caster, track change, motion ratio and roll centre.
 - **Complete vehicles** with steering, drive and brakes, live in 3D or straight to CSV.
+- **Compared with reality**: [a truck rebuilt from public data](validation/fed_alpha/README.md)
+  repeats its own road tests.
 
 ## Build
 
@@ -76,6 +78,7 @@ Anywhere a file is expected, the name of a starter file works too. Run
 - [Terrain files](docs/terrain-format.md)
 - [Vehicle and maneuver files](docs/vehicle-format.md)
 - [How it works, what it was checked against, and its limits](docs/how-it-works.md)
+- [A real truck, recreated](validation/fed_alpha/README.md)
 
 ## Test
 

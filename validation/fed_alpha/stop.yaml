@@ -1,0 +1,12 @@
+# Braking hard from 33 km/h to a standstill, and holding the brakes.
+#
+# The pedal is set to give the 0.68 g that the anti-lock brakes of the real truck
+# reached. What happens on the way there and after the stop is up to the simulator.
+
+version: 1
+kind: maneuver
+name: hard_stop
+speed: 9.31
+duration: 7
+throttle: 0
+brake: [[2.33, 0], [2.48, 0.63]]

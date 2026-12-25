@@ -59,10 +59,13 @@ The test suite compares the program with theory or with independent solutions:
 | Random roads | The ISO 8608 spectrum |
 | Cornering, braking and accelerating cars | Balance of forces and moments |
 
-These show that the equations are solved correctly. They do not show that a
-particular real car behaves the same way: that depends on the numbers in the files,
-the tire's most of all. Results have not been compared with measurements of a real
-vehicle.
+These show that the equations are solved correctly. How close they come to reality was
+tested on [a real truck](../validation/fed_alpha/README.md) with public design data and
+road tests. Its pitch, roll, rocking and turning circle came out within about 15%, and
+the jolts over obstacles within 20% on average, though up to 62% off in the worst case.
+
+For any other vehicle, expect that much only with numbers as good as that truck's. The
+tires matter most.
 
 ## Limits
 
@@ -71,6 +74,7 @@ vehicle.
 - **The ground is solid.** There is no mud, sand or snow that gives way.
 - **Tires are simplified.** The presets are typical values, good for comparing
   designs. There is no self-aligning torque, temperature or wear.
+- **Bodies do not flex.** A real frame adds its own shaking to a hard hit.
 - **Drivetrains are simple.** Differentials are open, and there is no gearbox, clutch,
   ABS or traction control.
 - **There is no air resistance or downforce.**

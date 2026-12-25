@@ -4,6 +4,7 @@ compile_commands.json
 .cache/
 .vscode/
 .idea/
+__pycache__/
 # Simulation output written to the project root
 /*.csv
 /*.png

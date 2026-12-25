@@ -1,0 +1,8 @@
+# Walking pace with the steering turned fully to the left, for the turning circle.
+
+version: 1
+kind: maneuver
+name: full_lock
+speed: 1.5
+duration: 20
+steer: 1

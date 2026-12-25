@@ -1,0 +1,36 @@
+# FED-Alpha, a fuel-saving demonstrator truck built by Ricardo for the US Army.
+# NATO chose it to test vehicle simulators against, so both its design data and
+# instrumented road tests are public. README.md in this folder has the sources.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+
+version: 1
+kind: vehicle
+name: fed_alpha
+
+# The published body (5673 kg) plus the steering linkage, the anti-roll bar and
+# the inner halves of the tie rods, which are not separate parts here. With the
+# suspension and wheels it comes to 6388 kg.
+chassis:
+  mass: 5721.8
+  com: [-1914, 8.8, 1103.9]
+  inertia: [5760, 7850, 10050]
+
+axles:
+  # The real truck has anti-lock brakes, which share the work by grip. At the
+  # hardest braking recorded, 65% of the weight is on the front axle.
+  - {name: front, suspension: front.yaml, x: 0,     steered: true, drive_share: 1, brake_share: 65}
+  - {name: rear,  suspension: rear.yaml,  x: -3302, drive_share: 1, brake_share: 35}
+
+steering: {rack_travel: 115.4}    # a 250 mm steering arm turned 27.5 degrees
+# From the published engine curve: 700 N m through first gear (5.34) and the
+# final drive (4.88), and 134 kW left at the wheels.
+engine: {max_wheel_torque: 18250, max_power: 134000}
+brakes: {max_wheel_torque: 32000}
+
+body: {size: [5200, 2300, 2100], front_overhang: 850, clearance: 320}
+
+# The test truck had an accelerometer at the base of the driver's seat. Its
+# signal was filtered at 30 Hz, as the test procedure asks.
+sensors:
+  - {name: driver_seat, at: [-1350, 520, 1508.7], filter: 30}

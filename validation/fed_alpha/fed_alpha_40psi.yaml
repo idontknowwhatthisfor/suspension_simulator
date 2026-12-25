@@ -1,0 +1,43 @@
+# The FED-Alpha with its tires let down to 40 psi, as for the obstacle tests.
+# Everything else is the same as in fed_alpha.yaml.
+
+version: 1
+kind: vehicle
+name: fed_alpha_40psi
+
+chassis:
+  mass: 5721.8
+  com: [-1914, 8.8, 1103.9]
+  inertia: [5760, 7850, 10050]
+
+# Measured by Calspan up to 24 kN, extended as in front.yaml.
+axles:
+  - name: front
+    suspension: front.yaml
+    x: 0
+    steered: true
+    drive_share: 1
+    brake_share: 65
+    tire: &soft
+      load_curve: [[0, 0], [50, 17876], [100, 40052], [150, 62230], [250, 388100]]
+      damping: 50
+      friction: 0.99
+      side_friction: 0.72
+      nominal_load: 15600
+      load_sensitivity: 0.05
+      cornering_stiffness: 11.6
+      slip_stiffness: 8.6
+      camber_stiffness: 0.2
+      shape: 1.4
+      relaxation_length: 450
+      rolling_resistance: 0.008
+  - {name: rear, suspension: rear.yaml, x: -3302, drive_share: 1, brake_share: 35, tire: *soft}
+
+steering: {rack_travel: 115.4}
+engine: {max_wheel_torque: 18250, max_power: 134000}
+brakes: {max_wheel_torque: 32000}
+
+body: {size: [5200, 2300, 2100], front_overhang: 850, clearance: 320}
+
+sensors:
+  - {name: driver_seat, at: [-1350, 520, 1508.7], filter: 30}
