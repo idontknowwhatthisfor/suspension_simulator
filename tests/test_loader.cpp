@@ -170,6 +170,38 @@ TEST_CASE("broken suspension files are explained, with the right line") {
   }
 }
 
+TEST_CASE("skids and rims are read") {
+  const std::string base = templateText("suspension", "crawler_rear");
+  const auto s = suspension(base);
+  REQUIRE(s.skids.size() == 2);
+  CHECK(s.skids[0].name == "diff_housing");
+  CHECK(s.skids[0].from.point == s.skids[0].to.point);  // a ball
+  CHECK(s.skids[0].radius == Approx(0.150));
+  CHECK(s.skids[1].to.point == "tube_end");
+  CHECK(s.wheel.sidewall() == Approx(0.508 - 0.220));
+  CHECK(suspension(edited(base, "  rim_radius: 220\n", "")).wheel.sidewall() == Approx(0.36 * 0.508));
+
+  const std::string ball = "at: axle.diff, radius: 150", bar = "to: axle.tube_end";
+  const BrokenCase cases[] = {
+      {"a skid without a place", ball.c_str(), "radius: 150", "radius: 150",
+       "give either 'at' for a ball, or 'from' and 'to' for a bar"},
+      {"a ball that is also a bar", ball.c_str(), "at: axle.diff, to: axle.tube_end, radius: 150", "radius: 150",
+       "give either 'at' for a ball"},
+      {"a skid without a size", ball.c_str(), "at: axle.diff", "at: axle.diff}", "missing 'radius'"},
+      {"a bar across two parts", bar.c_str(), "to: chassis.tube_end", "to: chassis.tube_end",
+       "both ends must be on the same part, not on 'axle' and 'chassis'"},
+      {"a rim outside its tire", "rim_radius: 220", "rim_radius: 520", "rim_radius: 520",
+       "must be smaller than the tire's 'radius'"},
+  };
+  for (const auto& c : cases) checkBroken("suspension", base, c);
+  CHECK_THAT(problemsIn("suspension", base + "\nskids: 3\n").toString(), ContainsSubstring("'skids' is given twice"));
+
+  // A ram can ride on an axle, but only on one that both wheels share.
+  const std::string front = templateText("suspension", "crawler_front");
+  CHECK_THAT(problemsIn("suspension", edited(front, ", shared: true", "")).toString(),
+             ContainsSubstring("or on a part marked shared: true, such as a solid axle"));
+}
+
 TEST_CASE("sides are checked in mirrored files") {
   const std::string axle = templateText("suspension", "solid_axle");
   SECTION("a one-off joint cannot attach to a part that exists twice") {

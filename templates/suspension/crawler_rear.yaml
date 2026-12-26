@@ -1,0 +1,54 @@
+# Solid axle on four links with long coilovers. Rear of a rock crawler.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the crawler_front template for how the links work.
+
+version: 1
+kind: suspension
+name: crawler_rear
+mirror: true
+
+points:
+  lower_link_axle:  [   40,  590, 440]
+  lower_link_frame: [  980,  300, 550]
+  upper_link_axle:  [  -20,   90, 760]
+  upper_link_frame: [  800,  430, 790]
+  coilover_low:     [  -70,  560, 500]
+  coilover_top:     [  -10,  450, 1224]
+  diff:             [    0,    0, 500]
+  tube_end:         [    0,  680, 508]
+  wheel_center:     [    0,  860, 508]
+
+bodies:
+  axle: {mass: 185, com: [0, 0, 520], inertia: [25, 2.5, 25], shared: true}
+
+joints:
+  - {type: link, name: lower_link, from: chassis.lower_link_frame, to: axle.lower_link_axle}
+  - {type: link, name: upper_link, from: chassis.upper_link_frame, to: axle.upper_link_axle}
+
+forces:
+  - {type: spring_damper, name: coilover, from: chassis.coilover_top, to: axle.coilover_low,
+     free_length: 959.5, spring_curve: [[0, 0], [274, 4000], [370, 8200]],
+     bump_damping: 1500, rebound_damping: 3000}
+  - {type: bump_stop, name: stops, from: chassis.coilover_top, to: axle.coilover_low,
+     min_length: 655, max_length: 942, stiffness: 90000, damping: 3000, solid_after: 62}
+
+skids:
+  - {name: diff_housing, at: axle.diff, radius: 150}
+  - {name: axle_tube, from: axle.diff, to: axle.tube_end, radius: 45}
+
+wheel:
+  body: axle
+  center: wheel_center
+  radius: 508
+  width: 355
+  rim_radius: 220
+  mass: 70
+  spin_inertia: 9
+  drive_reaction: body
+  tire: {preset: all_terrain, stiffness: 110000, damping: 800, friction: 1.2, nominal_load: 5000,
+         cornering_stiffness: 8, slip_stiffness: 12, relaxation_length: 500, rolling_resistance: 0.04}
+
+rig:
+  sprung_mass: 332.5
+  com_height: 880

@@ -28,6 +28,38 @@ struct MassProperties {
   }
 };
 
+// Points spread over the lower half of a skid, close enough together that only
+// the tip of a rock could get between them.
+std::vector<Vec3> skidSurface(const Vec3& from, const Vec3& to, double radius) {
+  constexpr double spacing = 0.075;  // m
+  constexpr double around = 75 * kDeg;
+  std::vector<Vec3> out;
+  const Vec3 along = to - from;
+  if (along.norm() < 1e-6) {
+    out.push_back(from - radius * Vec3::UnitZ());
+    for (double tilt : {0.5 * around, around}) {
+      for (int i = 0; i < 8; ++i) {
+        const double turn = 0.25 * kPi * i;
+        out.push_back(from + radius * Vec3(std::sin(tilt) * std::cos(turn), std::sin(tilt) * std::sin(turn),
+                                           -std::cos(tilt)));
+      }
+    }
+    return out;
+  }
+  const Vec3 u = along.normalized();
+  const bool upright = std::abs(u.z()) > 0.95;  // has no lower side, so go all the way round
+  const Vec3 down = upright ? anyPerpendicular(u) : Vec3((u.z() * u - Vec3::UnitZ()).normalized());
+  const Vec3 side = u.cross(down);
+  const int sections = std::max(1, static_cast<int>(std::ceil(along.norm() / spacing)));
+  for (int i = 0; i <= sections; ++i) {
+    for (double a : upright ? std::vector<double>{0, 0.5 * kPi, kPi, 1.5 * kPi}
+                            : std::vector<double>{-around, 0, around}) {
+      out.push_back(from + along * i / sections + radius * (std::cos(a) * down + std::sin(a) * side));
+    }
+  }
+  return out;
+}
+
 class Builder {
  public:
   Builder(Assembly& assembly, const SuspensionSpec& spec, double axleX, std::string prefix,
@@ -55,6 +87,9 @@ class Builder {
       } else {
         for (int side : sidesOf(force.mirror)) addForce(force, side);
       }
+    }
+    for (const auto& skid : spec_.skids) {
+      for (int side : sidesOf(skid.mirror)) addSkid(skid, side);
     }
     addWheels();
   }
@@ -206,6 +241,16 @@ class Builder {
     out_.forces.push_back(m);
   }
 
+  void addSkid(const SkidSpec& skid, int side) {
+    const int body = bodyIndex(skid.from.body, side);
+    const Vec3 from = point(skid.from.point, side), to = point(skid.to.point, side);
+    // In the middle of a part that exists once, a skid is its own mirror image.
+    const bool middle = std::abs(from.y()) < 1e-9 && std::abs(to.y()) < 1e-9;
+    if (flipped(side) && middle && body == bodyIndex(skid.from.body, describedSide_)) return;
+    out_.skids.push_back({label(skid.name, side), bodyPoint(body, from), bodyPoint(body, to), skid.radius, index_});
+    for (const Vec3& p : skidSurface(from, to, skid.radius)) out_.hardPoints.push_back({bodyPoint(body, p), true});
+  }
+
   void addWheels() {
     for (int side : sides_) {
       WheelMount w;
@@ -333,7 +378,8 @@ Assembly buildVehicle(const VehicleSpec& spec) {
   for (double x : {spec.bodyFront, spec.bodyFront - spec.bodySize.x()}) {
     for (double y : {-0.5, 0.5}) {
       for (double z : {spec.clearance, spec.bodySize.z()}) {
-        assembly.bumpers.push_back({assembly.chassis, Vec3(x, y * spec.bodySize.y(), z) - spec.com});
+        const Vec3 corner(x, y * spec.bodySize.y(), z);
+        assembly.hardPoints.push_back({{assembly.chassis, corner - spec.com}, false});
       }
     }
   }

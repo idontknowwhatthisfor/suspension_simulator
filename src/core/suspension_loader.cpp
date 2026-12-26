@@ -118,6 +118,7 @@ class Loader {
     readBodies(root);
     readJoints(root);
     readForces(root);
+    readSkids(root);
     readWheel(root);
     if (root.has("rig")) {
       MapReader rig(root.child("rig"), "rig", doc_.name, diag_);
@@ -326,7 +327,12 @@ class Loader {
         }
         checkSpan(map, joint.from, joint.to);
         if (joint.steer && !joint.from.body.empty() && joint.from.body != kChassis) {
-          map.errorAt("steer", "a steering link must start on the chassis (from: chassis.point)");
+          // A steering ram can also sit on a solid axle, which exists once.
+          const BodySpec* carrier = spec_.findBody(joint.from.body);
+          if (!carrier || !carrier->shared) {
+            map.errorAt("steer", "a steering link must start on the chassis (from: chassis.point), or on "
+                                 "a part marked shared: true, such as a solid axle");
+          }
         }
       } else if (type == "spherical" || type == "fixed" || type == "bushing") {
         joint.type = type == "spherical" ? JointType::Spherical
@@ -526,6 +532,43 @@ class Loader {
     }
   }
 
+  void readSkids(MapReader& root) {
+    const YAML::Node list = root.child("skids");
+    if (!list.IsDefined()) return;
+    if (!list.IsSequence()) {
+      root.errorAt("skids", "'skids' must be a list, e.g. - {at: axle.diff, radius: 150}");
+      return;
+    }
+    int index = 0;
+    for (const auto& node : list) {
+      SkidSpec skid;
+      MapReader map(node, "skid " + std::to_string(++index), doc_.name, diag_);
+      if (!map.valid()) continue;
+      skid.line = map.line();
+      skid.name = map.text("name", "skid" + std::to_string(index));
+      map.rename("skid '" + skid.name + "'");
+      if (!checkName(map, skid.name)) continue;
+      skid.mirror = map.boolean("mirror", true);
+      const bool ball = map.has("at"), bar = map.has("from") || map.has("to");
+      if (ball == bar) {
+        map.error("give either 'at' for a ball, or 'from' and 'to' for a bar");
+      } else if (ball) {
+        skid.from = skid.to = readRef(map, "at");
+      } else {
+        skid.from = readRef(map, "from");
+        skid.to = readRef(map, "to");
+        if (!skid.from.body.empty() && !skid.to.body.empty() && skid.from.body != skid.to.body) {
+          map.errorAt("to", "both ends must be on the same part, not on '" + skid.from.body + "' and '" +
+                                skid.to.body + "'");
+        }
+      }
+      skid.radius = map.requireNumber("radius", "mm", Range::Positive) * kMm;
+      map.finish();
+      checkSides(map, skid.mirror, skid.from.body, skid.to.body);
+      spec_.skids.push_back(skid);
+    }
+  }
+
   void readWheel(MapReader& root) {
     if (!root.has("wheel")) {
       root.error("missing 'wheel'");
@@ -542,6 +585,10 @@ class Loader {
     const bool centerOk = checkPoint(map, "center", w.center);
     w.radius = map.requireNumber("radius", "mm", Range::Positive) * kMm;
     w.width = map.requireNumber("width", "mm", Range::Positive) * kMm;
+    if (map.has("rim_radius")) {
+      w.rimRadius = map.number("rim_radius", 1, Range::Positive) * kMm;
+      if (w.rimRadius >= w.radius) map.errorAt("rim_radius", "'rim_radius' must be smaller than the tire's 'radius'");
+    }
     w.mass = map.number("mass", 20, Range::Positive);
     // Default: mass concentrated at 75% of the radius.
     w.spinInertia = map.number("spin_inertia", 0.5625 * w.mass * w.radius * w.radius, Range::Positive);

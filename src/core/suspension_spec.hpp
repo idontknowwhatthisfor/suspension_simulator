@@ -50,7 +50,7 @@ struct JointSpec {
   std::string at;                // spherical, fixed, bushing
   std::string axisFrom, axisTo;  // revolute, slider, cylindrical, bushing
   PointRef from, to;             // link
-  bool steer = false;            // link whose 'from' end is moved by the steering rack
+  bool steer = false;            // link whose 'from' end is moved by the steering rack or ram
   Vec3 steerDirection = Vec3::UnitY();
   BushingSpec bushing;
 };
@@ -84,6 +84,16 @@ struct ForceSpec {
   Curve stopCurve;                    // m past the limit -> force (N), instead of stiffness
 };
 
+// A hard part that can hit the ground, such as an axle housing: a ball around
+// one point of a body, or a round bar between two.
+struct SkidSpec {
+  std::string name;
+  PointRef from, to;  // the same point for a ball
+  double radius = 0;  // m
+  bool mirror = true;
+  int line = 0;
+};
+
 struct TireSpec {
   std::string name = "road_default";
   double stiffness = 220000;       // N/m, vertical
@@ -106,6 +116,7 @@ struct WheelSpec {
   std::string center;           // point name
   double radius = 0.3;          // m
   double width = 0.2;           // m
+  double rimRadius = 0;         // m; 0 for one that is typical of the tire's size
   double mass = 20;             // kg, tire + rim + rotating brake parts
   double spinInertia = 1.0;     // kg m^2 about the axle
   double camber = 0;            // rad at design position, negative = top leaning in
@@ -114,8 +125,10 @@ struct WheelSpec {
   TireSpec tire;
   int line = 0;
 
-  // Height of the rubber between rim and road, for a typical tire this size.
-  double sidewall() const { return std::min(0.36 * radius, 0.55 * width); }
+  // Height of the rubber between rim and road.
+  double sidewall() const {
+    return rimRadius > 0 ? radius - rimRadius : std::min(0.36 * radius, 0.55 * width);
+  }
 };
 
 struct SuspensionSpec {
@@ -126,6 +139,7 @@ struct SuspensionSpec {
   std::vector<BodySpec> bodies;
   std::vector<JointSpec> joints;
   std::vector<ForceSpec> forces;
+  std::vector<SkidSpec> skids;
   WheelSpec wheel;
   // Used when the suspension is run on its own instead of in a vehicle.
   double rigSprungMass = 350;  // kg per wheel

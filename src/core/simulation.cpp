@@ -172,28 +172,31 @@ void Simulation::applyDriveAndBrakes() {
   }
 }
 
-// Stops the body's corners from sinking into the ground, with some friction.
-void Simulation::applyBodyContact() {
-  bodyContact_ = 0;
-  constexpr double stiffness = 1.5e5, damping = 4000, friction = 0.4;
-  const Pose& chassis = state_.poses[static_cast<size_t>(assembly_.chassis)];
-  for (const auto& corner : assembly_.bumpers) {
-    const Vec3 p = chassis.toWorld(corner.local);
-    const double depth = ground_->height(p.x(), p.y()) - p.z();
-    if (depth <= 0) continue;
+// Stops the body and the skids from sinking into the ground, with some friction.
+void Simulation::applyHardPoints() {
+  bodyContact_ = skidContact_ = 0;
+  constexpr double friction = 0.4;
+  for (const auto& hard : assembly_.hardPoints) {
+    const Vec3 p = state_.poses[static_cast<size_t>(hard.at.body)].toWorld(hard.at.local);
+    const double under = ground_->height(p.x(), p.y()) - p.z();
+    if (under <= 0) continue;
+    const double stiffness = hard.steel ? 1e6 : 1.5e5, damping = hard.steel ? 2e4 : 4000;
     constexpr double e = 0.05;
     const Vec3 n = Vec3(ground_->height(p.x() - e, p.y()) - ground_->height(p.x() + e, p.y()),
                         ground_->height(p.x(), p.y() - e) - ground_->height(p.x(), p.y() + e), 2 * e)
                        .normalized();
-    const Vec3 v = equations_.pointVelocity(assembly_.chassis, p);
-    const double push = std::max(0.0, stiffness * depth * n.z() - damping * n.dot(v));
+    // The way out is square to the surface, which is far shorter than straight
+    // up when the side of a rock is hit.
+    const double depth = under - ground_->raycast(p + under * n, -n, under).value_or(under);
+    const Vec3 v = equations_.pointVelocity(hard.at.body, p);
+    const double push = std::max(0.0, stiffness * depth - damping * n.dot(v));
     if (push == 0) continue;
-    bodyContact_ += push;
+    (hard.at.body == assembly_.chassis ? bodyContact_ : skidContact_) += push;
     const Mat3 along = n * n.transpose(), across = Mat3::Identity() - along;
     const Vec3 slide = across * v;
     // Friction that fades in with sliding speed, so it never overshoots.
     const double rub = friction * push / std::max(slide.norm(), 0.1);
-    equations_.addForce(kGround, p, assembly_.chassis, p, push * n - rub * slide, -stiffness * along,
+    equations_.addForce(kGround, p, hard.at.body, p, push * n - rub * slide, -stiffness * along,
                         -damping * along - rub * across, 1);
   }
 }
@@ -270,7 +273,7 @@ void Simulation::assemble(StepEquations::Purpose purpose, double h) {
   equations_.begin(assembly_.system, spinInertias_, state_.poses, state_.velocity, gravity, h, purpose);
   applyForceElements(assembly_, state_.poses, state_.settledSpeed, equations_, forces_);
   applyWheels(purpose);
-  applyBodyContact();
+  applyHardPoints();
   if (purpose == StepEquations::Purpose::Motion) applyDriveAndBrakes();
 }
 

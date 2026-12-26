@@ -159,3 +159,39 @@ TEST_CASE("results do not depend on the time step") {
   CHECK(a.peakTravel == Approx(b.peakTravel).epsilon(0.02));
   CHECK(a.leastTravel == Approx(b.leastTravel).epsilon(0.02));
 }
+
+TEST_CASE("an axle can rest on a rock between its wheels") {
+  // 34 cm high, where the differential has 35 cm minus the squash of the tires.
+  Simulation s(buildTestRig(suspensionTemplate("crawler_rear")),
+               ground("  - {type: half_round, x: 11.66, radius: 0.34, width: 0.5}\n"));
+  s.placeAt(12, 0);
+  REQUIRE(s.settle().converged);
+  double upward = 0;
+  for (const auto& w : s.wheels()) upward += w.force.z();
+  CHECK(s.skidContact() > 2000);
+  CHECK(upward + s.skidContact() == Approx(2 * weightPerWheel(s)).epsilon(1e-3));
+  CHECK(s.bodyContact() == 0);
+}
+
+TEST_CASE("a hard part that meets a wall is stopped by it, not thrown over it") {
+  Assembly a;
+  Body block;
+  block.mass = 500;
+  block.inertia = 50 * Mat3::Identity();
+  a.chassis = a.system.addBody(block);
+  a.hardPoints.push_back({{a.chassis, Vec3(0.2, 0, 0)}, true});
+  Simulation s(std::move(a), ground("  - {type: step, x: 10, height: 0.6}\n"));
+  s.gravity.setZero();
+  s.editState().poses[0].p = Vec3(9, 0, 0.3);
+  s.editState().velocity[0] = 1.5;
+  s.refresh();
+  double furthest = 0;
+  while (s.state().time < 1.2) {
+    s.step();
+    furthest = std::max(furthest, s.state().poses[0].p.x() + 0.2);
+  }
+  CHECK(furthest > 10);
+  CHECK(furthest < 10.05);
+  CHECK(s.linearVelocity(0).x() < 0);
+  CHECK(std::abs(s.linearVelocity(0).z()) < 0.4);
+}

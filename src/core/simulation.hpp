@@ -89,8 +89,10 @@ class Simulation {
   // Vertical acceleration at each of the model's sensors, after its filter, m/s^2.
   const std::vector<double>& sensors() const { return sensors_; }
 
-  // N with which the ground pushes on the body itself; 0 unless it scrapes.
+  // N with which the ground pushes on the body itself, and on the skids of its
+  // axles and arms; 0 unless they scrape.
   double bodyContact() const { return bodyContact_; }
+  double skidContact() const { return skidContact_; }
   // Position of a suspension's steering rack, m.
   double rack(int suspension) const { return racks_[static_cast<size_t>(suspension)]; }
 
@@ -105,7 +107,7 @@ class Simulation {
   void assemble(StepEquations::Purpose purpose, double h);
   void applyWheels(StepEquations::Purpose purpose);
   void applyDriveAndBrakes();
-  void applyBodyContact();
+  void applyHardPoints();
   void moveRacks();
   void finishWheels();
   void advance(const std::vector<Pose>& from, const VecX& velocity, double h,
@@ -129,7 +131,7 @@ class Simulation {
   std::vector<WheelOutput> wheels_;
   std::vector<ForceOutput> forces_;
   VecX jointForces_;  // N or N m carried by each joint equation
-  double jointError_ = 0, bodyContact_ = 0;
+  double jointError_ = 0, bodyContact_ = 0, skidContact_ = 0;
   std::vector<double> racks_;
   std::vector<LowPass> sensorFilters_;
   std::vector<double> sensors_;

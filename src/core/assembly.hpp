@@ -58,6 +58,20 @@ struct JointMount {
   int suspension = 0;
 };
 
+// A hard part that can hit the ground: a ball, or a round bar.
+struct SkidMount {
+  std::string name;
+  BodyPoint from, to;  // the same for a ball
+  double radius = 0;   // m
+  int suspension = 0;
+};
+
+// A point of a body that cannot sink into the ground. Skids are covered in them.
+struct HardPoint {
+  BodyPoint at;
+  bool steel = false;  // a skid; the rest of a body dents more easily
+};
+
 // One suspension file placed in the model: a corner, or both sides of an axle.
 struct SuspensionMount {
   std::string name;
@@ -88,8 +102,9 @@ struct Assembly {
   // while its resting position is found. Owned by the System.
   GuideConstraint* guide = nullptr;
   bool freeVehicle = false;  // the guide lets go once the simulation starts
-  // Corners of the body, which can hit the ground.
-  std::vector<BodyPoint> bumpers;
+  std::vector<SkidMount> skids;
+  // Where the ground can be hit: the corners of the body, and every skid.
+  std::vector<HardPoint> hardPoints;
   std::vector<SensorMount> sensors;
 
   // Moves the steering rack of one suspension.

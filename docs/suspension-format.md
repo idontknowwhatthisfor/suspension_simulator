@@ -38,6 +38,7 @@ same job. It tells you when a wheel can move in too many ways or not at all.
 | `bodies` | The moving parts |
 | `joints` | How the parts are connected |
 | `forces` | Springs, dampers, stops and anti-roll bars. Optional |
+| `skids` | Hard parts that can hit the ground. Optional |
 | `wheel` | The wheel and its tire |
 | `rig` | The weight it carries when run without a vehicle. Optional |
 
@@ -79,9 +80,10 @@ The `chassis` always exists and must not be listed.
 A `link` is a massless rod with a ball joint at each end. Use it for tie rods,
 Panhard bars, and arms that carry no spring.
 
-**Steering.** `steer: true` on a link lets the steering rack move its `from` end,
-which must be on the chassis. It moves sideways unless `steer_direction: [x, y, z]`
-says otherwise.
+**Steering.** `steer: true` on a link lets the steering rack move its `from` end. It
+moves sideways unless `steer_direction: [x, y, z]` says otherwise. The rack is on the
+chassis, or on a `shared` part: a hydraulic ram that rides on a solid axle, as in
+`crawler_front`, does not steer the wheels when the axle moves.
 
 **Bushings** are springs, so they do not count as removing movement. `sweep` and
 `check` treat them as ball joints.
@@ -131,6 +133,20 @@ N·m/rad, `damping` in N·m·s/rad, and `preload` is the torque in N·m at the d
 position. A positive torque turns the second body by the right-hand rule about the
 line from the first axis point to the second.
 
+## Skids
+
+Arms and axles pass through the ground, unless they are given a hard shape:
+
+```yaml
+skids:
+  - {name: diff_housing, at: axle.diff, radius: 150}
+  - {name: axle_tube, from: axle.diff, to: axle.tube_end, radius: 45}
+```
+
+`at` makes a ball, and `from` and `to` a round bar between two points of the same part.
+`radius` is in mm. They slide over the ground with a friction of 0.4. `mirror: false`
+keeps a skid on one side.
+
 ## Wheel
 
 | Key | Default | Meaning |
@@ -138,6 +154,7 @@ line from the first axis point to the second.
 | `body` | | The part it is mounted on |
 | `center` | | Point name |
 | `radius`, `width` | | mm |
+| `rim_radius` | from the size | mm. Give it for tires with a tall sidewall, which can be squashed further before the rim takes over |
 | `mass` | 20 | kg, with tire, rim and brake disc |
 | `spin_inertia` | from the mass | kg·m² about the axle |
 | `camber` | 0 | At design height. Negative leans the top inwards |

@@ -1,0 +1,68 @@
+# Steered solid axle on four links with long coilovers. Front of a rock crawler.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the double_wishbone template for an explanation of each section.
+#
+# Seen from above, the lower links run together towards the car and the upper
+# ones towards the axle. That triangle holds the axle sideways, so it needs no
+# Panhard bar and one wheel can climb a rock while the other hangs in a hole.
+
+version: 1
+kind: suspension
+name: crawler_front
+mirror: true
+
+points:
+  lower_link_axle:  [  -40,  500, 440]
+  lower_link_frame: [ -940,  270, 545]
+  upper_link_axle:  [   10,  110, 765]   # on a truss above the differential
+  upper_link_frame: [ -760,  400, 780]
+  coilover_low:     [  -40,  560, 500]
+  coilover_top:     [ -120,  450, 1222]
+  kingpin_low:      [   13,  718, 383]   # the wheel steers about this line
+  kingpin_top:      [  -13,  682, 633]
+  ram_end:          [  175,  340, 600]   # a hydraulic ram across the front of the axle
+  steering_arm:     [  175,  690, 600]
+  diff:             [    0,    0, 500]
+  tube_end:         [    0,  640, 508]
+  wheel_center:     [    0,  860, 508]
+
+bodies:
+  axle:    {mass: 170, com: [0, 0, 520], inertia: [20, 2.5, 20], shared: true}
+  knuckle: {mass: 35, com: [0, 750, 508], inertia: [0.45, 0.35, 0.40]}
+
+joints:
+  - {type: link, name: lower_link, from: chassis.lower_link_frame, to: axle.lower_link_axle}
+  - {type: link, name: upper_link, from: chassis.upper_link_frame, to: axle.upper_link_axle}
+  - {type: revolute, name: kingpin, bodies: [axle, knuckle], axis: [kingpin_low, kingpin_top]}
+  # The ram rides on the axle, so the wheels do not steer when the axle moves.
+  - {type: link, name: tie_rod, from: axle.ram_end, to: knuckle.steering_arm, steer: true}
+
+forces:
+  # 14 inch coilover. Two springs share the load at first; near the top of the
+  # travel the softer one is blocked and only the stiffer one is left.
+  - {type: spring_damper, name: coilover, from: chassis.coilover_top, to: axle.coilover_low,
+     free_length: 963.5, spring_curve: [[0, 0], [280, 4592], [376, 8797]],
+     bump_damping: 1600, rebound_damping: 3200}
+  - {type: bump_stop, name: stops, from: chassis.coilover_top, to: axle.coilover_low,
+     min_length: 655, max_length: 942, stiffness: 90000, damping: 3000, solid_after: 62}
+
+skids:                      # hard parts that rocks can hit
+  - {name: diff_housing, at: axle.diff, radius: 150}
+  - {name: axle_tube, from: axle.diff, to: axle.tube_end, radius: 45}
+
+wheel:
+  body: knuckle
+  center: wheel_center
+  radius: 508               # 40 x 14 inch tire on a 17 inch rim
+  width: 355
+  rim_radius: 220
+  mass: 70
+  spin_inertia: 9
+  drive_reaction: body
+  tire: {preset: all_terrain, stiffness: 110000, damping: 800, friction: 1.2, nominal_load: 5000,
+         cornering_stiffness: 8, slip_stiffness: 12, relaxation_length: 500, rolling_resistance: 0.04}
+
+rig:
+  sprung_mass: 367.5
+  com_height: 880

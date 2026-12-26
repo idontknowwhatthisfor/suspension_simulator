@@ -30,9 +30,48 @@ bool hasAxis(JointType t) {
   return t == JointType::Revolute || t == JointType::Cylindrical || t == JointType::Slider;
 }
 
-Mesh makeTire(double radius, double rim, double width) {
+// The blocks of an off-road tread: a staggered row down the middle, and one on
+// each shoulder that wraps on to the sidewall.
+void addLugs(MeshBuilder& b, double base, double radius, double width) {
+  constexpr int count = 20;
+  const double w = 0.5 * width, pitch = 2 * kPi / count;
+  const auto block = [&](double angle, double y0, double y1, double drop) {
+    // Corners as (across, around, outwards), each 0 or 1. The outer end of a
+    // shoulder block sits `drop` lower.
+    const auto corner = [&](int across, int around, int out) -> Vec3 {
+      const double a = angle + (around ? 0.27 : -0.27) * pitch;
+      const double r = (out ? radius : base - 0.01) - (across ? drop : 0);
+      return {r * std::cos(a), across ? y1 : y0, r * std::sin(a)};
+    };
+    const auto face = [&](const Vec3& p, const Vec3& q, const Vec3& r, const Vec3& s, const Vec3& outward) {
+      Vec3 n = (q - p).cross(r - p).normalized();
+      if (n.dot(outward) < 0) n = -n;
+      b.triangle({p, q, r}, {n, n, n});
+      b.triangle({p, r, s}, {n, n, n});
+    };
+    const Vec3 up(std::cos(angle), 0, std::sin(angle)), round(-up.z(), 0, up.x());
+    face(corner(0, 0, 1), corner(1, 0, 1), corner(1, 1, 1), corner(0, 1, 1), up);
+    face(corner(0, 0, 0), corner(1, 0, 0), corner(1, 0, 1), corner(0, 0, 1), -round);
+    face(corner(0, 1, 0), corner(1, 1, 0), corner(1, 1, 1), corner(0, 1, 1), round);
+    face(corner(0, 0, 0), corner(0, 1, 0), corner(0, 1, 1), corner(0, 0, 1), Vec3(0, y0 - y1, 0));
+    face(corner(1, 0, 0), corner(1, 1, 0), corner(1, 1, 1), corner(1, 0, 1), Vec3(0, y1 - y0, 0));
+  };
+  for (int i = 0; i < count; ++i) {
+    const double at = i * pitch;
+    block(at, -0.05 * w, 0.40 * w, 0);
+    block(at + 0.5 * pitch, 0.05 * w, -0.40 * w, 0);
+    block(at + 0.5 * pitch, 0.50 * w, 1.02 * w, 0.030);
+    block(at, -0.50 * w, -1.02 * w, 0.030);
+  }
+}
+
+Mesh makeTire(double outside, double rim, double width) {
+  // Tires with a tall sidewall are made for rough ground.
+  const bool lugs = outside - rim > 0.45 * outside;
+  const double radius = lugs ? outside - 0.018 : outside;
   const double h = radius - rim, w = 0.5 * width;
   MeshBuilder b;
+  if (lugs) addLugs(b, radius, outside, width);
   b.revolve({{rim, -0.80 * w},
              {rim + 0.12 * h, -0.95 * w},
              {rim + 0.50 * h, -w},
@@ -90,6 +129,7 @@ SuspensionArt::SuspensionArt(const Assembly& assembly) : assembly_(assembly) {
   for (size_t b = 0; b < assembly.system.bodies().size(); ++b) {
     if (static_cast<int>(b) != assembly.chassis) shapeBody(static_cast<int>(b));
   }
+  for (const auto& s : assembly.skids) tubes_.push_back({s.from.body, s.from.local, s.to.local, s.radius, theme::kPart});
   for (size_t s = 0; s < assembly.suspensions.size(); ++s) {
     shapeChassis(static_cast<int>(s));
     const WheelSpec& w = assembly.wheels[static_cast<size_t>(assembly.suspensions[s].wheels[0])].spec;
@@ -112,18 +152,21 @@ BodyPoint SuspensionArt::fixedTo(int body, const Vec3& p) const {
 // Works out tubes that join a body's attachment points into one plausible part.
 void SuspensionArt::shapeBody(int body) {
   std::vector<Vec3> points;
-  std::vector<std::pair<Vec3, Vec3>> axes;  // pivots about which this body swings
-  std::vector<std::pair<Vec3, int>> hubs;   // wheel centres, moved to the rim's inner side
+  std::vector<std::pair<Vec3, Vec3>> axes;      // pivots about which this body swings
+  std::vector<std::pair<Vec3, Vec3>> kingpins;  // pivots about which something swings on it
+  std::vector<std::pair<Vec3, int>> hubs;       // wheel centres, moved to the rim's inner side
   for (const auto& j : assembly_.joints) {
     if (j.bodyA != body && j.bodyB != body) continue;
     if (j.type == JointType::Link) {
+      if (j.link->steered && j.bodyA == body) continue;  // held by the ram, drawn separately
       addUnique(points, j.bodyA == body ? j.from : j.to);
       continue;
     }
     addUnique(points, j.from);
     if (j.type == JointType::Revolute && (j.to - j.from).norm() > kSame) {
       addUnique(points, j.to);
-      axes.emplace_back(j.from, j.to);
+      const bool onChassis = j.bodyA == assembly_.chassis || j.bodyB == assembly_.chassis;
+      (onChassis ? axes : kingpins).emplace_back(j.from, j.to);
     }
   }
   for (const auto& f : assembly_.forces) {
@@ -149,6 +192,11 @@ void SuspensionArt::shapeBody(int body) {
   double radius = 0.012;
   if (hubs.size() == 2) {
     add(hubs[0].first, hubs[1].first, 0.036);  // solid axle
+    radius = 0.017;
+  } else if (hubs.empty() && kingpins.size() == 2) {
+    // A solid axle whose wheels steer: a beam between the kingpins.
+    add(0.5 * (kingpins[0].first + kingpins[0].second), 0.5 * (kingpins[1].first + kingpins[1].second), 0.036);
+    for (const auto& [p, q] : kingpins) add(p, q, 0.026);
     radius = 0.017;
   } else if (!axes.empty()) {
     // An arm: from both ends of its pivot to the point farthest from it.
@@ -248,7 +296,7 @@ void SuspensionArt::draw(Renderer& r, const std::vector<Pose>& poses, const std:
     r.ball(b, t.radius, t.color);
   }
 
-  std::vector<std::vector<Vec3>> rackEnds(assembly_.suspensions.size());
+  std::vector<std::vector<Vec3>> rackEnds(assembly_.suspensions.size()), ramEnds = rackEnds;
   for (const auto& j : assembly_.joints) {
     if (j.type == JointType::Link) {
       Vec3 a = j.from;
@@ -258,6 +306,10 @@ void SuspensionArt::draw(Renderer& r, const std::vector<Pose>& poses, const std:
       r.ball(p, 0.015, theme::kJoint);
       r.ball(q, 0.015, theme::kJoint);
       if (j.link->steered) rackEnds[static_cast<size_t>(j.suspension)].push_back(p);
+      // On an axle, the rod runs through a hydraulic cylinder that stays put.
+      if (j.link->steered && j.bodyA != assembly_.chassis) {
+        ramEnds[static_cast<size_t>(j.suspension)].push_back(onBody(j.bodyA, j.from));
+      }
     } else if (j.type == JointType::Revolute || j.type == JointType::Cylindrical) {
       const Vec3 p = onBody(j.bodyA, j.from), q = onBody(j.bodyA, j.to);
       const Vec3 along = (q - p).normalized();
@@ -270,6 +322,11 @@ void SuspensionArt::draw(Renderer& r, const std::vector<Pose>& poses, const std:
   }
   for (const auto& ends : rackEnds) {
     if (ends.size() == 2) r.rod(ends[0], ends[1], 0.013, theme::kFrame);
+  }
+  for (const auto& ends : ramEnds) {
+    if (ends.size() != 2) continue;
+    const Vec3 inset = 0.22 * (ends[1] - ends[0]);
+    r.rod(ends[0] + inset, ends[1] - inset, 0.030, theme::kDamper);
   }
 
   for (const auto& f : assembly_.forces) {

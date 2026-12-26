@@ -160,6 +160,51 @@ wheel: {body: axle, center: wc, radius: 340, width: 200}
   CHECK(r.rows[2].wheels[1].travel == Approx(-0.08));
 }
 
+TEST_CASE("a four-link axle rolls about the line through the points where its links meet") {
+  for (const char* name : {"crawler_front", "crawler_rear"}) {
+    INFO(name);
+    const SuspensionSpec spec = suspensionTemplate(name);
+    // A link and its mirror image cross in the middle of the car.
+    const auto meet = [&](const std::string& link) -> Vec3 {
+      const Vec3 a = spec.points.at(link + "_axle"), b = spec.points.at(link + "_frame");
+      return a + (b - a) * a.y() / (a.y() - b.y());
+    };
+    const Vec3 lower = meet("lower_link"), upper = meet("upper_link");
+    const double aboveAxle = lower.z() + (upper.z() - lower.z()) * -lower.x() / (upper.x() - lower.x());
+    Assembly a = buildFixedChassis(spec);
+    CHECK(measureDesign(a).rollCenter == Approx(aboveAxle).epsilon(1e-9));
+  }
+}
+
+TEST_CASE("a steering ram on the axle keeps bumps out of the steering") {
+  Assembly a = buildFixedChassis(suspensionTemplate("crawler_front"));
+  size_t axle = 0;
+  while (a.system.bodies()[axle].name != "axle") ++axle;
+  // Angle between each wheel and the axle.
+  const auto steered = [&](const SweepRow& row, size_t wheel) {
+    const Pose& hub = row.poses[static_cast<size_t>(a.wheels[wheel].center.body)];
+    return rotationVector(row.poses[axle].q.conjugate() * hub.q).norm() / kDeg;
+  };
+  for (double rack : {0.0, 0.08}) {
+    for (auto mode : {SweepMode::Heave, SweepMode::Roll}) {
+      SweepOptions o;
+      o.mode = mode;
+      o.rack = rack;
+      o.from = -0.2;
+      o.to = mode == SweepMode::Heave ? 0.14 : 0.2;
+      const SweepResult r = runSweep(a, o);
+      REQUIRE(r.rows.size() == 17);
+      for (const auto& row : r.rows) {
+        for (size_t wheel : {0u, 1u}) {
+          CHECK(steered(row, wheel) == Approx(steered(r.rows[0], wheel)).margin(1e-7));
+          CHECK(steered(row, wheel) >= (rack > 0 ? 24 : 0));
+        }
+        if (rack == 0) CHECK(std::abs(row.wheels[0].toe) < 0.6 * kDeg);  // from the axle's own swing
+      }
+    }
+  }
+}
+
 TEST_CASE("a trailing arm swings its wheel in a circle") {
   Assembly a = buildFixedChassis(suspensionTemplate("trailing_arm"));
   for (double travel : {-0.07, 0.05, 0.08}) {
@@ -179,7 +224,8 @@ TEST_CASE("the steering axis passes through both ball joints") {
   };
   for (const Case& c : {Case{"double_wishbone", {5, 690, 180}, {-10, 660, 430}},
                         Case{"macpherson", {0, 720, 180}, {-35, 590, 850}},
-                        Case{"pushrod", {5, 720, 125}, {-10, 690, 320}}}) {
+                        Case{"pushrod", {5, 720, 125}, {-10, 690, 320}},
+                        Case{"crawler_front", {13, 718, 383}, {-13, 682, 633}}}) {
     INFO(c.name);
     Assembly a = buildFixedChassis(suspensionTemplate(c.name));
     const Vec3 axis = c.upper - c.lower;

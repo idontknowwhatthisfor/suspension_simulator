@@ -79,4 +79,5 @@ tires matter most.
 - **Drivetrains are simple.** Differentials are open, and there is no gearbox, clutch,
   ABS or traction control.
 - **There is no air resistance or downforce.**
-- **Only the body's eight corners** can hit the ground, not its underside.
+- **Only the wheels, the body's eight corners and the skids** can hit the ground, not the
+  underside of the body or bare arms.
