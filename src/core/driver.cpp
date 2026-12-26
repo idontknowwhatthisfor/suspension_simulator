@@ -32,13 +32,27 @@ double Driver::engineTorque(const Simulation& s) const {
   return std::min(vehicle_.maxDriveTorque, vehicle_.maxPower / std::max(spin, 1.0));
 }
 
-void Driver::holdSpeed(const Simulation& s, double speed) {
-  const auto& plan = maneuver_.speedPlan;
-  const double time = s.state().time;
-  const double error = (plan ? plan->at(time) : maneuver_.speed) - speed;
-  speedError_ = std::clamp(speedError_ + error * s.timeStep(), -3.0, 3.0);
-  const double wanted =
-      std::clamp((plan ? plan->slopeAt(time) : 0) + 1.5 * error + 0.6 * speedError_, -7.0, 5.0);  // m/s^2
+double Driver::treadSpeed(const Simulation& s) const {
+  double speed = 0;
+  for (const auto& axle : s.assembly().suspensions) {
+    for (int w : axle.wheels) {
+      speed += axle.driveShare * s.wheelSpin(w) * rollingRadius_[static_cast<size_t>(w)] / static_cast<double>(axle.wheels.size());
+    }
+  }
+  return speed;
+}
+
+void Driver::holdSpeed(const Simulation& s, double target, double rising, double speed) {
+  // How hard to push: m/s^2 for each m/s too slow and for each metre behind, and
+  // at most. The lowest gear hardly lets the wheels slow down, and can lift the
+  // car up a wall.
+  struct Push {
+    double perSpeed, perMetre, mostMetres, least, most;
+  };
+  const Push push = maneuver_.crawl ? Push{12, 12, 1, -12, 12} : Push{1.5, 0.6, 3, -7, 5};
+  const double error = target - (maneuver_.crawl ? treadSpeed(s) : speed);
+  speedError_ = std::clamp(speedError_ + error * s.timeStep(), -push.mostMetres, push.mostMetres);
+  const double wanted = std::clamp(rising + push.perSpeed * error + push.perMetre * speedError_, push.least, push.most);
   const double torque = totalMass_ * wanted * wheelRadius_;
   const double available = engineTorque(s);
   input_.throttle = available > 0 ? std::clamp(torque / available, 0.0, 1.0) : 0;
@@ -63,18 +77,31 @@ void Driver::followRoad(const Simulation& s, double speed) {
 
 void Driver::drive(Simulation& s, const std::optional<DriverInput>& manual) {
   const Assembly& a = s.assembly();
+  if (rollingRadius_.empty()) {
+    for (size_t i = 0; i < a.wheels.size(); ++i) {
+      rollingRadius_.push_back(a.wheels[i].spec.radius - s.wheels()[i].contact.depth);
+    }
+  }
   const Pose& chassis = s.state().poses[static_cast<size_t>(a.chassis)];
   const double speed = chassis.R.col(0).dot(s.linearVelocity(a.chassis));
   const double time = s.state().time;
-  if (manual) {
+  if (manual && maneuver_.crawl) {
+    // In the lowest gear the throttle sets the speed of the wheels. Without it the
+    // engine holds the car where it is.
+    holdSpeed(s, manual->brake > 0 ? 0 : 2 * maneuver_.speed * manual->throttle, 0, speed);
+    input_.brake = std::max(input_.brake, manual->brake);
+    input_.steer = manual->steer;
+  } else if (manual) {
     input_ = *manual;
     speedError_ = 0;
   } else {
     if (maneuver_.throttle || maneuver_.brake) {
       input_.throttle = maneuver_.throttle ? maneuver_.throttle->at(time) : 0;
       input_.brake = maneuver_.brake ? maneuver_.brake->at(time) : 0;
+    } else if (const auto& plan = maneuver_.speedPlan) {
+      holdSpeed(s, plan->at(time), plan->slopeAt(time), speed);
     } else {
-      holdSpeed(s, speed);
+      holdSpeed(s, maneuver_.speed, 0, speed);
     }
     if (maneuver_.steer) {
       input_.steer = maneuver_.steer->at(time);
@@ -86,7 +113,8 @@ void Driver::drive(Simulation& s, const std::optional<DriverInput>& manual) {
   const double engine = input_.throttle * engineTorque(s);
   for (size_t k = 0; k < a.suspensions.size(); ++k) {
     const SuspensionMount& axle = a.suspensions[k];
-    // An open differential gives both wheels of an axle the same torque.
+    // An open differential gives both wheels of an axle the same torque. A
+    // locked one shares it out again in the simulation.
     for (int w : axle.wheels) {
       const size_t i = static_cast<size_t>(w);
       const double each = 1.0 / static_cast<double>(axle.wheels.size());

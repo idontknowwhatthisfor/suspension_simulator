@@ -25,6 +25,7 @@ struct SimulationState {
   std::vector<double> wheelAngle;  // rad each wheel has rolled
   std::vector<TireSlip> slip;      // of each tire
   std::vector<double> brakeTwist;  // rad each brake disc has wound up while gripped
+  std::vector<double> lockTwist;   // rad the shaft of each locked differential has wound up
   std::vector<double> settledSpeed;  // m/s that each damper with a lag has got used to
 };
 
@@ -107,6 +108,8 @@ class Simulation {
   void assemble(StepEquations::Purpose purpose, double h);
   void applyWheels(StepEquations::Purpose purpose);
   void applyDriveAndBrakes();
+  void applyLocks();
+  double lockSpeed(const ShaftLock& lock) const;  // rad/s at which it twists
   void applyHardPoints();
   void moveRacks();
   void finishWheels();

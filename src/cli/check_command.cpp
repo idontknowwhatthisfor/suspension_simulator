@@ -61,6 +61,9 @@ void describeSuspension(const SuspensionSpec& spec, const Mobility& m, const Swe
                 joinNames(m.idleBodies).c_str());
   }
   std::printf("  steering   %s\n", steering.c_str());
+  std::string skids;
+  for (const auto& s : spec.skids) skids += (skids.empty() ? "" : ", ") + s.name;
+  if (!skids.empty()) std::printf("  skids      %s\n", skids.c_str());
   const WheelGeometry& g = design.wheels[0];
   std::printf("  alignment  camber %.2f deg, toe %.2f deg", g.camber / kDeg, g.toe / kDeg);
   if (!std::isnan(g.caster)) {
@@ -100,8 +103,10 @@ void describeVehicle(const VehicleSpec& spec) {
     if (axle.steerRatio != 0) {
       std::printf(", steers %.0f deg each way", std::abs(a.suspensions[i].fullLockAngle) / kDeg);
     }
+    if (axle.locked) std::printf(", differential locked");
     std::printf("\n");
   }
+  if (spec.centerLocked) std::printf("  drive      the axles are locked together\n");
   for (const auto& s : spec.sensors) {
     std::printf("  sensor     %s, %s\n", s.name.c_str(),
                 s.filter > 0 ? ("filtered at " + std::to_string(static_cast<int>(std::lround(s.filter))) + " Hz").c_str()
@@ -139,6 +144,7 @@ void checkFile(const std::string& argument, Diagnostics& diag) {
     std::printf("%s: OK, maneuver '%s'\n", argument.c_str(), spec->name.c_str());
     std::printf("  speed      %g m/s at the start%s\n", spec->speed, spec->speedPlan ? ", then as listed" : "");
     std::printf("  pedals     %s\n", spec->throttle || spec->brake ? "as listed"
+                                     : spec->crawl                  ? "hold the speed of the wheels"
                                      : spec->speedPlan              ? "follow the listed speeds"
                                                                     : "hold the speed");
     std::printf("  steering   %s\n", spec->steer ? "as listed" : "follows the road");

@@ -43,6 +43,16 @@ Grip follows Pacejka's magic formula in its simplest form, with one limit shared
 braking and cornering. It builds up over a short rolling distance, which also lets
 the brakes hold a parked car still.
 
+## Hard parts and locked wheels
+
+Skids, skid plates and the corners of the body are covered in points that cannot sink
+into the ground. A point that does is pushed out the shortest way, with a friction of
+0.4. That is how an axle comes to rest on a rock.
+
+A locked differential is a stiff shaft between two wheels, or between two axles. It
+passes on whatever torque keeps them turning together. On ground with good grip the
+wheels then have to slip in a turn, and the car pushes wide.
+
 ## What it has been checked against
 
 The test suite compares the program with theory or with independent solutions:
@@ -58,6 +68,7 @@ The test suite compares the program with theory or with independent solutions:
 | Spinning wheel on an arm | Gyroscope precession formula |
 | Random roads | The ISO 8608 spectrum |
 | Cornering, braking and accelerating cars | Balance of forces and moments |
+| Squat of a four-link car under power | The side view of its links |
 
 These show that the equations are solved correctly. How close they come to reality was
 tested on [a real truck](../validation/fed_alpha/README.md) with public design data and
@@ -76,8 +87,8 @@ tires matter most.
 - **Tires are simplified.** The presets are typical values, good for comparing
   designs. There is no self-aligning torque, temperature or wear.
 - **Bodies do not flex.** A real frame adds its own shaking to a hard hit.
-- **Drivetrains are simple.** Differentials are open, and there is no gearbox, clutch,
-  ABS or traction control.
+- **Drivetrains are simple.** Differentials are open or locked, and there is no gearbox,
+  clutch, ABS or traction control.
 - **There is no air resistance or downforce.**
-- **Only the wheels, the body's eight corners and the skids** can hit the ground, not the
-  underside of the body or bare arms.
+- **Only the wheels, the body's eight corners, skids and skid plates** can hit the ground.
+  Bare arms, springs and rods pass through it, and nothing but a wheel feels a 3D model.

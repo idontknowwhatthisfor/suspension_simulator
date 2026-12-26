@@ -1,4 +1,4 @@
-// A see-through car body, so the suspension stays visible.
+// A see-through car body or an open tube frame, so the suspension stays visible.
 #pragma once
 
 #include "core/body.hpp"
@@ -19,7 +19,12 @@ class BodyArt {
   GroundShadow shadow(const Pose& chassis) const;
 
  private:
-  Mesh shell_{};
+  void shapeCar(const VehicleSpec& vehicle);
+  void shapeBuggy(const VehicleSpec& vehicle);
+
+  bool buggy_;
+  Mesh shell_{};    // of a car, or the frame of a buggy
+  Mesh fittings_{};  // of a buggy: engine, seats, tank and skid plate
   Vec3 middle_ = Vec3::Zero();  // of the body, from the chassis centre of mass
   double halfLength_, halfWidth_;
 };

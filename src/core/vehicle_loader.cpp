@@ -67,6 +67,12 @@ Mat3 readInertia(MapReader& map) {
   return inertia;
 }
 
+bool readLocked(MapReader& map, const std::string& key) {
+  const std::string value = map.text(key, "open");
+  if (value != "open" && value != "locked") map.errorAt(key, "'" + key + "' must be open or locked");
+  return value == "locked";
+}
+
 void readSensors(MapReader& root, VehicleSpec& v, Diagnostics& diag) {
   if (!root.has("sensors")) return;
   const YAML::Node list = root.child("sensors");
@@ -138,8 +144,12 @@ std::optional<VehicleSpec> loadVehicle(const YamlDocument& doc, Diagnostics& dia
       axle.steerRatio = steered ? ratio : 0;
       axle.driveShare = map.number("drive_share", 0, Range::NonNegative);
       axle.brakeShare = map.number("brake_share", 1.0 / static_cast<double>(axles.size()), Range::NonNegative);
+      axle.locked = readLocked(map, "differential");
       if (auto s = openSuspension(map, doc.name, diag)) {
         axle.suspension = std::move(*s);
+        if (axle.locked && !axle.suspension.mirror) {
+          map.errorAt("differential", "an axle with a single wheel has no differential to lock");
+        }
         if (map.has("tire")) axle.suspension.wheel.tire = readTire(map.child("tire"), doc.name, diag);
         const bool canSteer = std::any_of(axle.suspension.joints.begin(), axle.suspension.joints.end(),
                                           [](const JointSpec& j) { return j.steer; });
@@ -169,6 +179,11 @@ std::optional<VehicleSpec> loadVehicle(const YamlDocument& doc, Diagnostics& dia
     v.maxDriveTorque = e.requireNumber("max_wheel_torque", "N m, all driven wheels together", Range::Positive);
     v.maxPower = e.requireNumber("max_power", "W", Range::Positive);
     if (drive <= 0) e.error("no axle has a 'drive_share', so the engine drives nothing");
+    v.centerLocked = readLocked(e, "center_differential");
+    const auto driven = std::count_if(v.axles.begin(), v.axles.end(), [](const AxleSpec& a) { return a.driveShare > 0; });
+    if (v.centerLocked && driven == 1) {
+      e.errorAt("center_differential", "it joins driven axles, but only one has a 'drive_share'");
+    }
     e.finish();
   }
   if (root.has("brakes")) {
@@ -199,6 +214,10 @@ std::optional<VehicleSpec> loadVehicle(const YamlDocument& doc, Diagnostics& dia
     }
     if (b.has("front_overhang")) v.bodyFront = front + b.number("front_overhang", 800) * kMm;
     v.clearance = b.number("clearance", v.clearance / kMm, Range::Positive) * kMm;
+    v.skidPlate = b.boolean("skid_plate", false);
+    const std::string style = b.text("style", "car");
+    if (style != "car" && style != "buggy") b.errorAt("style", "'style' must be car or buggy");
+    v.buggy = style == "buggy";
     b.finish();
   }
   readSensors(root, v, diag);
@@ -285,6 +304,10 @@ std::optional<ManeuverSpec> loadManeuver(const YamlDocument& doc, Diagnostics& d
   m.brake = readSchedule(root, "brake", 0, 1);
   if (m.speedPlan && (m.throttle || m.brake)) {
     root.errorAt("speed", "a list of speeds already decides the pedals; leave out 'throttle' and 'brake'");
+  }
+  m.crawl = root.boolean("crawl", false);
+  if (m.crawl && (m.throttle || m.brake)) {
+    root.errorAt("crawl", "crawling already decides the pedals; leave out 'throttle' and 'brake'");
   }
   m.steer = readSchedule(root, "steer", -1, 1);
   root.finish();

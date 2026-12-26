@@ -1,0 +1,28 @@
+# Tube-framed buggy on 40 inch tires that climbs over rocks at walking pace.
+#
+# Axes: x forward, y left, z up. Lengths in mm, everything else in SI units.
+# See the sports_sedan template for an explanation of each section.
+#
+# Drive it with the crawl maneuver:
+#   susp_sim run rock_crawler off_road --maneuver crawl --view
+
+version: 1
+kind: vehicle
+name: rock_crawler
+
+chassis:                    # frame, engine, fuel and driver
+  mass: 1400
+  com: [-1330, 0, 880]
+  inertia: [340, 1050, 1150]
+
+axles:
+  # A wheel in the air would take the drive away from the other one. Locked
+  # differentials keep all four turning together.
+  - {name: front, suspension: crawler_front, x: 0,     steered: true, drive_share: 1, brake_share: 0.5, differential: locked}
+  - {name: rear,  suspension: crawler_rear,  x: -2800, drive_share: 1, brake_share: 0.5, differential: locked}
+
+steering: {rack_travel: 112}
+engine: {max_wheel_torque: 18000, max_power: 220000, center_differential: locked}   # in low range
+brakes: {max_wheel_torque: 12000}
+
+body: {size: [3550, 1000, 1700], front_overhang: 400, clearance: 520, skid_plate: true, style: buggy}

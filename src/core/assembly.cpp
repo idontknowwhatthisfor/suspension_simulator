@@ -247,7 +247,7 @@ class Builder {
     // In the middle of a part that exists once, a skid is its own mirror image.
     const bool middle = std::abs(from.y()) < 1e-9 && std::abs(to.y()) < 1e-9;
     if (flipped(side) && middle && body == bodyIndex(skid.from.body, describedSide_)) return;
-    out_.skids.push_back({label(skid.name, side), bodyPoint(body, from), bodyPoint(body, to), skid.radius, index_});
+    out_.skids.push_back({label(skid.name, side), bodyPoint(body, from), bodyPoint(body, to), skid.radius});
     for (const Vec3& p : skidSurface(from, to, skid.radius)) out_.hardPoints.push_back({bodyPoint(body, p), true});
   }
 
@@ -375,11 +375,37 @@ Assembly buildVehicle(const VehicleSpec& spec) {
     }
   }
 
+  const SuspensionMount* firstDriven = nullptr;
+  for (size_t i = 0; i < spec.axles.size(); ++i) {
+    const SuspensionMount& axle = assembly.suspensions[i];
+    if (spec.axles[i].locked) assembly.locks.push_back({{{axle.wheels[0], 1}, {axle.wheels[1], -1}}});
+    if (!spec.centerLocked || axle.driveShare <= 0) continue;
+    if (!firstDriven) {
+      firstDriven = &axle;
+      continue;
+    }
+    ShaftLock center;
+    for (int w : firstDriven->wheels) center.ends.push_back({w, 1.0 / static_cast<double>(firstDriven->wheels.size())});
+    for (int w : axle.wheels) center.ends.push_back({w, -1.0 / static_cast<double>(axle.wheels.size())});
+    assembly.locks.push_back(center);
+  }
+
   for (double x : {spec.bodyFront, spec.bodyFront - spec.bodySize.x()}) {
     for (double y : {-0.5, 0.5}) {
       for (double z : {spec.clearance, spec.bodySize.z()}) {
         const Vec3 corner(x, y * spec.bodySize.y(), z);
         assembly.hardPoints.push_back({{assembly.chassis, corner - spec.com}, false});
+      }
+    }
+  }
+  if (spec.skidPlate) {
+    constexpr double spacing = 0.15;  // m
+    const int nx = static_cast<int>(std::ceil(spec.bodySize.x() / spacing));
+    const int ny = static_cast<int>(std::ceil(spec.bodySize.y() / spacing));
+    for (int i = 0; i <= nx; ++i) {
+      for (int j = 0; j <= ny; ++j) {
+        const Vec3 p(spec.bodyFront - spec.bodySize.x() * i / nx, spec.bodySize.y() * (0.5 - 1.0 * j / ny), spec.clearance);
+        assembly.hardPoints.push_back({{assembly.chassis, p - spec.com}, true});
       }
     }
   }

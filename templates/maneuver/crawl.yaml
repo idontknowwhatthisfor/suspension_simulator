@@ -1,0 +1,11 @@
+# Creep along in the lowest gear, for rocks: the wheels keep turning at walking pace.
+# See the cruise template for the settings.
+#
+# 'crawl: true' holds the speed of the wheels instead of the car. They pull harder
+# when something is in the way, and do not race when it gives way.
+
+version: 1
+kind: maneuver
+name: crawl
+speed: 1
+crawl: true

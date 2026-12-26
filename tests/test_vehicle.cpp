@@ -1,3 +1,4 @@
+#include <array>
 #include <filesystem>
 #include <fstream>
 
@@ -140,6 +141,14 @@ TEST_CASE("mistakes in vehicle and maneuver files are explained") {
   CHECK_THAT(problems("vehicle", car + "sensors: [{name: my seat, at: [0, 0, 0]}]\n"), ContainsSubstring("not a usable name"));
   CHECK_THAT(problems("vehicle", car + "sensors: [{name: body, at: [0, 0, 0]}]\n"), ContainsSubstring("this name is already used"));
   CHECK_THAT(problems("vehicle", car + "sensors: [{name: seat}]\n"), ContainsSubstring("missing 'at'"));
+  CHECK_THAT(problems("vehicle", edited(car, "{name: rear, ", "{name: rear, differential: lokced, ")),
+             ContainsSubstring("'differential' must be open or locked"));
+  CHECK_THAT(problems("vehicle", edited(car, "max_power: 85000", "max_power: 85000, center_differential: locked")),
+             ContainsSubstring("it joins driven axles, but only one has a 'drive_share'"));
+  CHECK_THAT(problems("vehicle", edited(car, "clearance: 150", "clearance: 150, style: tank")),
+             ContainsSubstring("'style' must be car or buggy"));
+  CHECK_THAT(problems("maneuver", "speed: 1\ncrawl: true\nbrake: 0"),
+             ContainsSubstring("crawling already decides the pedals"));
 }
 
 TEST_CASE("an axle can have other tires than its suspension file") {
@@ -435,6 +444,8 @@ TEST_CASE("the off-roader copes with every road") { driveEverywhere("off_roader"
 TEST_CASE("the off-roader copes with the trail") { driveEverywhere("off_roader", {"off_road"}); }
 TEST_CASE("the sports sedan copes with the trail") { driveEverywhere("sports_sedan", {"off_road"}); }
 TEST_CASE("the racing car copes with smooth ground") { driveEverywhere("formula", {"skid_pad"}); }
+TEST_CASE("the rock crawler copes with every road") { driveEverywhere("rock_crawler", kRoads); }
+TEST_CASE("the rock crawler copes with the trail") { driveEverywhere("rock_crawler", {"off_road"}); }
 
 TEST_CASE("a reckless swerve rolls a tall car, and the run stops") {
   VehicleSpec v = vehicleTemplate("off_roader");
@@ -451,4 +462,180 @@ TEST_CASE("the body lands on the ground instead of falling through it") {
   CHECK(d.scraping > 0);
   CHECK(d.least("body_height_mm") > -300);
   CHECK(std::abs(d.last("body_height_mm")) < 60);
+}
+
+TEST_CASE("a locked differential drives the wheel that has grip") {
+  // Up a hill with the left wheels on ice.
+  const auto hill = ground("size: {length: 60, width: 10}\ndefault_surface: {friction: 0.9}\nlayers:\n"
+                           "  - {type: slope, x: 10, length: 45, angle: 12}\n"
+                           "patches:\n  - {x: [0, 60], y: [0, 5], friction: 0.05}\n");
+  const std::string crawl = "speed: 1\ncrawl: true\nduration: 25";
+  VehicleSpec v = vehicleTemplate("rock_crawler");
+  const Drive locked = drive(v, crawl, hill);
+  CHECK(locked.last("x_m") > 25);
+  CHECK(std::abs(locked.last("y_m")) < 0.5);
+  // All four wheels turn alike, though two of them could spin freely.
+  const Simulation& s = locked.run->simulation();
+  for (int w = 1; w < 4; ++w) CHECK(s.wheelSpin(w) == Approx(s.wheelSpin(0)).epsilon(0.03));
+  CHECK(s.wheels()[1].gripX > 8 * s.wheels()[0].gripX);
+
+  // Without the locks both sides get the same torque, which the ice limits.
+  v.centerLocked = false;
+  for (auto& a : v.axles) a.locked = false;
+  CHECK(drive(v, crawl, hill).last("x_m") < 14);
+}
+
+TEST_CASE("locked wheels turn together, and a turning car has to drag them") {
+  VehicleSpec v = vehicleTemplate("rock_crawler");
+  const std::string circle = "speed: 2\nsteer: 0.8\nduration: 14";
+  const auto speeds = [](const Drive& d) {
+    const Simulation& s = d.run->simulation();
+    return std::array<double, 4>{s.wheelSpin(0), s.wheelSpin(1), s.wheelSpin(2), s.wheelSpin(3)};
+  };
+  const Drive locked = drive(v, circle);
+  v.centerLocked = false;
+  for (auto& a : v.axles) a.locked = false;
+  const Drive open = drive(v, circle);
+  const auto tight = speeds(locked), loose = speeds(open);
+  for (size_t w = 1; w < 4; ++w) CHECK(tight[w] == Approx(tight[0]).epsilon(0.02));
+  // With open differentials the outer wheels, on the right, roll further than the inner ones.
+  CHECK(loose[1] > 1.15 * loose[0]);
+  CHECK(loose[3] > 1.15 * loose[2]);
+  // The locked car pushes straight on, so its circle is wider.
+  CHECK(open.settled("yaw_rate_degps") > 1.05 * locked.settled("yaw_rate_degps"));
+}
+
+TEST_CASE("crawling holds the speed of the wheels, whatever is in the way") {
+  const VehicleSpec v = vehicleTemplate("rock_crawler");
+  const std::string crawl = "speed: 1\ncrawl: true\nduration: 12";
+  const Drive flat = drive(v, crawl);
+  CHECK(flat.settled("speed_kmh") == Approx(3.6).epsilon(0.02));
+  // Against a wall it cannot climb, the wheels keep turning and pull with all their grip.
+  const Drive wall = drive(v, crawl, ground("size: {length: 40, width: 10}\ndefault_surface: {friction: 0.6}\n"
+                                            "layers:\n  - {type: step, x: 9, height: 1.6}\n"));
+  CHECK(std::abs(wall.settled("speed_kmh", 3)) < 0.3);
+  double turning = 0, pull = 0, load = 0;
+  for (size_t w = 2; w < 4; ++w) {
+    turning += 0.5 * wall.run->simulation().wheelSpin(static_cast<int>(w));
+    pull += wall.run->simulation().wheels()[w].gripX;
+    load += wall.run->simulation().wheels()[w].load;
+  }
+  CHECK(turning * 0.46 == Approx(1).epsilon(0.1));
+  CHECK(pull / load == Approx(0.6 * 1.2).epsilon(0.1));
+}
+
+TEST_CASE("in the lowest gear the throttle key sets the speed, and the car holds itself on a hill") {
+  const auto hill = ground("size: {length: 60, width: 10}\nstart_x: 14\ndefault_surface: {friction: 0.9}\nlayers:\n"
+                           "  - {type: slope, x: 5, length: 50, angle: 25}\n");
+  const Scenario s(vehicleTemplate("rock_crawler"), maneuver("speed: 1\ncrawl: true"), hill, {});
+  const auto run = s.start();
+  const Simulation& sim = run->simulation();
+  const auto after = [&](double seconds, const DriverInput& keys) {
+    for (int i = 0; i < seconds * 1000; ++i) run->step(keys);
+    return sim.linearVelocity(0).norm();
+  };
+  CHECK(after(3, {0.5, 0, 0}) == Approx(1).epsilon(0.05));  // half way: the speed of the maneuver
+  CHECK(after(3, {1, 0, 0}) == Approx(2).epsilon(0.05));
+  CHECK(after(3, {0, 0, 0}) < 0.01);  // let go, without touching the brake
+  const Vec3 at = sim.state().poses[0].p;
+  CHECK(after(5, {0, 0, 0}) < 0.01);
+  CHECK((sim.state().poses[0].p - at).norm() < 0.01);
+  CHECK(after(2, {1, 1, 0}) < 0.01);  // the brake wins over the throttle
+}
+
+TEST_CASE("the links carry the share of the squat that their geometry says") {
+  // Seen from the side, the thrust of a wheel acts along the line from its
+  // contact to where the links of its axle would meet. The rest of the weight that
+  // shifts when the car speeds up has to squeeze the springs.
+  const VehicleSpec v = vehicleTemplate("rock_crawler");
+  const Drive d = drive(v, "speed: 2\nthrottle: [[1, 0], [1.4, 0.35]]\nbrake: 0\nsteer: 0\nduration: 4");
+  const Simulation& s = d.run->simulation();
+  const double a = d.settled("accel_x_g", 0.3) * kGravity;
+  REQUIRE(a > 2);
+  const auto springsOf = [&](size_t axle, const Simulation& sim) {
+    double push = 0;
+    for (size_t i = 0; i < sim.forces().size(); ++i) {
+      const ForceMount& m = sim.assembly().forces[i];
+      if (m.suspension != static_cast<int>(axle) || m.spec.type != ForceType::SpringDamper) continue;
+      const auto at = [&](const BodyPoint& p) { return sim.state().poses[static_cast<size_t>(p.body)].toWorld(p.local); };
+      const Vec3 up = (at(m.a) - at(m.b)).normalized();
+      push += sim.forces()[i].force * up.z();
+    }
+    return push;
+  };
+  Simulation still(buildVehicle(v), std::make_shared<FlatGround>(0.9));
+  REQUIRE(still.settle().converged);
+  for (size_t axle : {0u, 1u}) {
+    INFO((axle == 0 ? "front" : "rear"));
+    const SuspensionSpec& links = v.axles[axle].suspension;
+    // Slope of the line from the contact to the crossing of the links.
+    const auto line = [&](const std::string& link) {
+      const Vec3 p = links.points.at(link + "_axle"), q = links.points.at(link + "_frame");
+      const double slope = (q.z() - p.z()) / (q.x() - p.x());
+      return std::pair(slope, p.z() - slope * p.x());
+    };
+    const auto [lowSlope, lowHeight] = line("lower_link");
+    const auto [upSlope, upHeight] = line("upper_link");
+    const double x = (upHeight - lowHeight) / (lowSlope - upSlope), z = lowHeight + lowSlope * x;
+    const auto& w = s.wheels();
+    const double thrust = w[2 * axle].gripX + w[2 * axle + 1].gripX;
+    double unsprung = 2 * links.wheel.mass;
+    for (const auto& b : links.bodies) unsprung += (b.shared ? 1 : 2) * b.mass;
+    // The axle's own mass takes its part of the thrust at the height of its hubs.
+    const double lifted = (thrust * z - unsprung * a * (z - 0.508)) / x;
+    // Moments about the rear or front contact give the load that shifts to an axle.
+    const double shift = (w[2 * axle].load + w[2 * axle + 1].load) - (still.wheels()[2 * axle].load + still.wheels()[2 * axle + 1].load);
+    REQUIRE(std::abs(lifted) > 0.15 * std::abs(shift));  // or the next line would prove nothing
+    CHECK(springsOf(axle, s) - springsOf(axle, still) == Approx(shift - lifted).margin(0.12 * std::abs(shift)));
+  }
+}
+
+TEST_CASE("a belly with a skid plate slides over a ridge that would swallow a bare one") {
+  // A ridge between the wheel tracks, higher than the belly: only the body can touch it.
+  const auto ridge = ground("size: {length: 40, width: 10}\nlayers:\n"
+                            "  - {type: bump, x: 9.5, length: 2, height: 0.56, width: 0.6}\n");
+  VehicleSpec v = vehicleTemplate("rock_crawler");
+  for (auto& a : v.axles) a.suspension.skids.clear();
+  const std::string roll = "speed: 2.5\nthrottle: 0\nbrake: 0\nsteer: 0\nduration: 2.6";
+  const Drive guarded = drive(v, roll, ridge);
+  v.skidPlate = false;
+  const Drive bare = drive(v, roll, ridge);
+  CHECK(guarded.scraping > 0.1);
+  CHECK(bare.scraping == 0);
+  CHECK(guarded.most("body_height_mm") > bare.most("body_height_mm"));
+  CHECK(guarded.last("speed_kmh") < bare.last("speed_kmh") - 0.3);  // it costs speed
+}
+
+TEST_CASE("one front wheel of the crawler can climb a metre before another leaves the ground") {
+  // A block under the front left wheel that rises slowly, with the brakes on.
+  struct Lift : Ground {
+    double top = 0;
+    double height(double x, double y) const override { return x > -0.6 && y > 0.25 ? top : 0; }
+    std::optional<double> raycast(const Vec3& from, const Vec3& along, double reach) const override {
+      if (from.z() <= height(from.x(), from.y())) return 0;
+      if (along.z() >= -1e-9) return std::nullopt;
+      const double block = (top - from.z()) / along.z(), floor = -from.z() / along.z();
+      const Vec3 p = from + block * along;
+      if (block >= 0 && block <= reach && height(p.x(), p.y()) > 0) return block;
+      return floor <= reach ? std::optional(floor) : std::nullopt;
+    }
+    double frictionAt(const Vec3&) const override { return 0.25; }
+  };
+  const auto reached = [](const std::string& name) {
+    const auto lift = std::make_shared<Lift>();
+    Simulation s(buildVehicle(vehicleTemplate(name)), lift);
+    REQUIRE(s.settle().converged);
+    for (double& b : s.controls.brake) b = 3000;
+    double least = 1000;
+    while (least > 20 && lift->top < 1.5) {
+      lift->top += 0.05 * s.timeStep();
+      s.step();
+      least = 1e9;
+      for (const auto& w : s.wheels()) least = std::min(least, w.load);
+    }
+    return lift->top;
+  };
+  // On a 20 degree ramp, a height of 0.96 m is a full wheelbase: a ramp travel index of 1000.
+  CHECK(reached("rock_crawler") > 0.96);
+  CHECK(reached("off_roader") < 0.65);
 }

@@ -63,13 +63,21 @@ struct SkidMount {
   std::string name;
   BodyPoint from, to;  // the same for a ball
   double radius = 0;   // m
-  int suspension = 0;
 };
 
 // A point of a body that cannot sink into the ground. Skids are covered in them.
 struct HardPoint {
   BodyPoint at;
   bool steel = false;  // a skid; the rest of a body dents more easily
+};
+
+// A locked differential: a stiff shaft that keeps wheels, or axles, turning together.
+struct ShaftLock {
+  struct End {
+    int wheel = 0;
+    double share = 0;  // +1 and -1 for the wheels of an axle; for two axles, the mean of each
+  };
+  std::vector<End> ends;  // it twists at the sum of share x speed
 };
 
 // One suspension file placed in the model: a corner, or both sides of an axle.
@@ -105,6 +113,7 @@ struct Assembly {
   std::vector<SkidMount> skids;
   // Where the ground can be hit: the corners of the body, and every skid.
   std::vector<HardPoint> hardPoints;
+  std::vector<ShaftLock> locks;
   std::vector<SensorMount> sensors;
 
   // Moves the steering rack of one suspension.

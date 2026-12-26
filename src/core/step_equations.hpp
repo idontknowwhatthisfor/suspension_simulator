@@ -65,6 +65,15 @@ class StepEquations {
   void addSpinTorque(int wheel, int reaction, const Vec3& axle, double torque, double dTdOmega,
                      double theta);
 
+  // Torque of a shaft that joins several wheels, which twists at the sum of
+  // share x spin. Spins count from the bodies that carry the wheels.
+  struct ShaftEnd {
+    int wheel, carrier;
+    Vec3 axle;  // world
+    double share;
+  };
+  void addShaft(const std::vector<ShaftEnd>& ends, double torque, double dTdOmega, double theta);
+
   // Resistance of a spinning wheel to being turned.
   void addGyroscope(int body, const Vec3& angularMomentum);
 

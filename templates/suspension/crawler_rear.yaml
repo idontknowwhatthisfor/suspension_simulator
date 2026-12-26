@@ -15,6 +15,7 @@ points:
   upper_link_frame: [  800,  430, 790]
   coilover_low:     [  -70,  560, 500]
   coilover_top:     [  -10,  450, 1224]
+  arb_link:         [  150,  540, 600]
   diff:             [    0,    0, 500]
   tube_end:         [    0,  680, 508]
   wheel_center:     [    0,  860, 508]
@@ -32,6 +33,9 @@ forces:
      bump_damping: 1500, rebound_damping: 3000}
   - {type: bump_stop, name: stops, from: chassis.coilover_top, to: axle.coilover_low,
      min_length: 655, max_length: 942, stiffness: 90000, damping: 3000, solid_after: 62}
+  # Only the rear has a bar, and a soft one. It halves the lean on a side slope. A much
+  # stiffer one would lift wheels off the ground when the axles twist.
+  - {type: anti_roll_bar, name: anti_roll_bar, at: axle.arb_link, stiffness: 13000}
 
 skids:
   - {name: diff_housing, at: axle.diff, radius: 150}

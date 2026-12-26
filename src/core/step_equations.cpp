@@ -179,6 +179,22 @@ void StepEquations::addSpinTorque(int wheel, int reaction, const Vec3& axle, dou
   matrix_.block<1, 3>(spinAt, at + 3) += coupling * local.transpose();
 }
 
+void StepEquations::addShaft(const std::vector<ShaftEnd>& ends, double torque, double dTdOmega, double theta) {
+  std::vector<std::pair<int, double>> row;  // how much each velocity adds to the twisting speed
+  for (const auto& e : ends) {
+    row.emplace_back(bodyVelocities_ + e.wheel, e.share);
+    const int at = system_->offset(e.carrier);
+    if (at < 0) continue;
+    const Vec3 local = (*poses_)[static_cast<size_t>(e.carrier)].R.transpose() * e.axle;
+    for (int k = 0; k < 3; ++k) row.emplace_back(at + 3 + k, -e.share * local[k]);
+  }
+  const double impulse = forceWeight() * torque, coupling = velocityWeight(theta) * dTdOmega;
+  for (const auto& [i, a] : row) {
+    rhs_[i] += impulse * a;
+    for (const auto& [j, b] : row) matrix_(i, j) -= coupling * a * b;
+  }
+}
+
 void StepEquations::addGyroscope(int body, const Vec3& angularMomentum) {
   const int at = system_->offset(body);
   if (at < 0 || purpose_ != Purpose::Motion) return;

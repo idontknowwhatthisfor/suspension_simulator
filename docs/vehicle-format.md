@@ -31,10 +31,10 @@ body: {size: [4600, 1500, 1420], front_overhang: 850, clearance: 150}
 | `chassis` | `mass` without wheels and suspension parts, `com`, and `inertia` as in a suspension file |
 | `axles` | See below |
 | `steering` | `rack_travel` in mm each way at full lock |
-| `engine` | `max_wheel_torque` in N·m on all driven wheels together, and `max_power` in W |
+| `engine` | `max_wheel_torque` in N·m on all driven wheels together, and `max_power` in W. `center_differential: locked` keeps the driven axles turning together |
 | `brakes` | `max_wheel_torque` in N·m on all wheels together |
 | `sensors` | Accelerometers on the body. See below |
-| `body` | Outline used for drawing and for hitting the ground: `size` as `[length, width, height]`, `front_overhang` ahead of the front axle, `clearance` below. All optional |
+| `body` | Outline used for drawing and for hitting the ground: `size` as `[length, width, height]`, `front_overhang` ahead of the front axle, `clearance` below. `skid_plate: true` lets the whole underside hit the ground, not only its corners. `style: buggy` draws a tube frame instead of a car. All optional |
 
 | Axle key | Meaning |
 |---|---|
@@ -44,6 +44,7 @@ body: {size: [4600, 1500, 1420], front_overhang: 850, clearance: 150}
 | `steered` | `true` to connect it to the steering |
 | `steer_ratio` | Rack travel relative to the front. Negative turns the other way, for rear steering |
 | `drive_share`, `brake_share` | How the axles divide the torque. 1 and 1 is half each |
+| `differential` | `open` (default) or `locked`. Open, a wheel that hangs in the air takes the drive from the other one. Locked, both turn together |
 | `tire` | Replaces the tire in the suspension file. Same settings as there |
 
 The program works out by itself which way each rack must move to turn left.
@@ -80,6 +81,7 @@ steer: [[0.5, 0], [0.8, 0.1]]
 | `speed` | m/s at the start. Or a list of `[time, m/s]` to follow, such as a recorded drive |
 | `duration` | s. Left out, the run ends with the list of speeds or the terrain |
 | `throttle`, `brake` | 0 to 1. Leave out both to hold the starting speed |
+| `crawl` | `true` to hold the speed of the wheels instead of the car, as the lowest gear of an off-roader does. They keep turning, and pull harder, when something is in the way. With the arrow keys, the throttle then sets the speed and letting go holds the car |
 | `steer` | −1 (full right) to 1 (full left). Leave it out to stay in the middle of the road |
 
 Pedals and steering are a number, or a list of `[time, value]` pairs joined by

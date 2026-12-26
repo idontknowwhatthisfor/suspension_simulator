@@ -19,6 +19,7 @@ struct AxleSpec {
   double steerRatio = 0;  // rack travel relative to the steering; 0 when not steered
   double driveShare = 0;  // of the engine's torque
   double brakeShare = 0;  // of the braking torque
+  bool locked = false;    // its differential is locked, so both wheels turn together
 };
 
 // An accelerometer fixed to the body.
@@ -38,11 +39,14 @@ struct VehicleSpec {
   double rackTravel = 0.06;  // m each way at full lock
   double maxDriveTorque = 0;  // N m at the wheels, all together
   double maxPower = 0;        // W
+  bool centerLocked = false;  // the driven axles turn together
   double maxBrakeTorque = 0;  // N m at the wheels, all together
   // Outline of the body, for drawing and for contact with the ground.
   Vec3 bodySize = Vec3::Zero();  // m: length, width, height
   double bodyFront = 0;          // m, x of the front bumper
   double clearance = 0;          // m between the body and the ground
+  bool skidPlate = false;        // the whole underside can hit the ground, not only its corners
+  bool buggy = false;            // drawn as an open tube frame
   std::vector<SensorSpec> sensors;
 };
 
@@ -59,6 +63,7 @@ struct ManeuverSpec {
   std::string name;
   double speed = 0;     // m/s at the start
   std::optional<Schedule> speedPlan;  // m/s to keep to over time, instead of the starting speed
+  bool crawl = false;   // hold the speed of the wheels, as the lowest gear does, not that of the car
   double duration = 0;  // s; 0 to pick one that suits the terrain
   // Missing throttle and brake: hold the starting speed. Missing steer: keep
   // to the middle of the road.

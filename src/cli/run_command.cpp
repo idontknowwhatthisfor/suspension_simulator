@@ -136,13 +136,14 @@ int runRunCommand(const std::vector<std::string>& words) {
   telemetry.sample();
   const long every = std::max(1L, std::lround(1 / (rate * options.timeStep)));
   std::string failure;
-  double scraping = 0;  // s
+  double scraping = 0, sliding = 0;  // s that the body and the skids touch the ground
   const auto start = std::chrono::steady_clock::now();
   try {
     for (long i = 1; !scenario->finished(simulation); ++i) {
       run->step();
       if (i % every == 0) telemetry.sample();
       if (simulation.bodyContact() > 0) scraping += simulation.timeStep();
+      if (simulation.skidContact() > 0) sliding += simulation.timeStep();
     }
   } catch (const std::runtime_error& e) {
     failure = e.what();
@@ -150,6 +151,7 @@ int runRunCommand(const std::vector<std::string>& words) {
   const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   printExtremes(telemetry);
   if (scraping > 0) std::printf("The body touched the ground for %.2f s in total.\n", scraping);
+  if (sliding > 0) std::printf("The skids touched the ground for %.2f s in total.\n", sliding);
   if (Scenario::rolledOver(simulation)) {
     std::printf("The vehicle rolled over after %.1f s.\n", simulation.state().time);
   }

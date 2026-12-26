@@ -14,6 +14,8 @@ constexpr double kBrokenJoint = 1e-3;      // m or rad; give up beyond this
 constexpr double kRackSpeed = 0.25;        // m/s, about as fast as a person can steer
 constexpr double kBrakeStiffness = 1e6;    // N m/rad, twist of a gripped brake; far stiffer than a tire
 constexpr double kBrakeDamping = 1000;     // N m s/rad
+constexpr double kShaftStiffness = 1e5;    // N m/rad, of a locked differential and its axle shafts
+constexpr double kShaftDamping = 1000;     // N m s/rad
 
 // Jacobian rows padded with zeros for the wheel spins.
 void padJacobian(MatX& jacobian, int columns) {
@@ -45,6 +47,7 @@ Simulation::Simulation(Assembly assembly, std::shared_ptr<const Ground> ground, 
   state_.wheelAngle.assign(wheels, 0.0);
   state_.slip.resize(wheels);
   state_.brakeTwist.assign(wheels, 0.0);
+  state_.lockTwist.assign(assembly_.locks.size(), 0.0);
   state_.settledSpeed.assign(assembly_.forces.size(), 0.0);
   controls.drive.assign(wheels, 0.0);
   controls.brake.assign(wheels, 0.0);
@@ -172,6 +175,33 @@ void Simulation::applyDriveAndBrakes() {
   }
 }
 
+double Simulation::lockSpeed(const ShaftLock& lock) const {
+  double speed = 0;
+  for (const auto& end : lock.ends) {
+    const WheelMount& w = assembly_.wheels[static_cast<size_t>(end.wheel)];
+    const Vec3 axle = state_.poses[static_cast<size_t>(w.center.body)].R * w.axis;
+    speed += end.share * (wheelSpin(end.wheel) - axle.dot(angularVelocity(w.center.body)));
+  }
+  return speed;
+}
+
+// A locked differential passes on whatever torque it takes to keep its wheels
+// turning together, so one that hangs in the air does not take the drive away.
+void Simulation::applyLocks() {
+  std::vector<StepEquations::ShaftEnd> ends;
+  for (size_t i = 0; i < assembly_.locks.size(); ++i) {
+    ends.clear();
+    for (const auto& end : assembly_.locks[i].ends) {
+      const WheelMount& w = assembly_.wheels[static_cast<size_t>(end.wheel)];
+      ends.push_back({end.wheel, w.center.body, state_.poses[static_cast<size_t>(w.center.body)].R * w.axis, end.share});
+    }
+    const double speed = lockSpeed(assembly_.locks[i]);
+    const double coming = state_.lockTwist[i] + h_ * speed;  // at the end of the step, if nothing changes
+    equations_.addShaft(ends, -(kShaftStiffness * coming + kShaftDamping * speed),
+                        -(kShaftStiffness * h_ + kShaftDamping), 1);
+  }
+}
+
 // Stops the body and the skids from sinking into the ground, with some friction.
 void Simulation::applyHardPoints() {
   bodyContact_ = skidContact_ = 0;
@@ -212,8 +242,10 @@ void Simulation::moveRacks() {
   }
 }
 
-// Carries the slip of each tire and the grip of each brake over to the next step.
+// Carries the slip of each tire, the grip of each brake and the twist of each
+// shaft over to the next step.
 void Simulation::finishWheels() {
+  for (size_t i = 0; i < assembly_.locks.size(); ++i) state_.lockTwist[i] += h_ * lockSpeed(assembly_.locks[i]);
   for (size_t i = 0; i < frames_.size(); ++i) {
     if (controls.brake[i] > 0) {
       const WheelMount& w = assembly_.wheels[i];
@@ -274,7 +306,10 @@ void Simulation::assemble(StepEquations::Purpose purpose, double h) {
   applyForceElements(assembly_, state_.poses, state_.settledSpeed, equations_, forces_);
   applyWheels(purpose);
   applyHardPoints();
-  if (purpose == StepEquations::Purpose::Motion) applyDriveAndBrakes();
+  if (purpose == StepEquations::Purpose::Motion) {
+    applyDriveAndBrakes();
+    applyLocks();
+  }
 }
 
 void Simulation::refresh() {
