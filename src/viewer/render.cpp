@@ -12,6 +12,7 @@ namespace susp {
 namespace {
 
 constexpr int kMaxShadows = 8;
+constexpr double kFieldOfView = 38;  // degrees, vertical
 
 const char* kVertexShader = R"(#version 330
 in vec3 vertexPosition;
@@ -233,15 +234,17 @@ Vec3 OrbitCamera::eye() const {
                                   std::sin(pitch));
 }
 
-Camera3D OrbitCamera::camera() const {
-  constexpr double fieldOfView = 38;  // degrees, vertical
+Vec3 OrbitCamera::slide() const {
   const Vec3 side(-std::sin(yaw), std::cos(yaw), 0);  // to the right on screen
-  const Vec3 slide = shift * 2 * distance * std::tan(0.5 * fieldOfView * kDeg) * side;
+  return shift * 2 * distance * std::tan(0.5 * kFieldOfView * kDeg) * side;
+}
+
+Camera3D OrbitCamera::camera() const {
   Camera3D c{};
-  c.position = toRay(eye() + slide);
-  c.target = toRay(target + slide);
+  c.position = toRay(eye() + slide());
+  c.target = toRay(target + slide());
   c.up = {0, 0, 1};
-  c.fovy = static_cast<float>(fieldOfView);
+  c.fovy = static_cast<float>(kFieldOfView);
   c.projection = CAMERA_PERSPECTIVE;
   return c;
 }

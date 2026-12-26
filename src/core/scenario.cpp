@@ -49,15 +49,20 @@ std::unique_ptr<Run> Scenario::start() const {
   if (!ground) ground = std::make_shared<FlatGround>(0.9);
   auto simulation = std::make_unique<Simulation>(build_(), ground, options_.timeStep);
   simulation->placeAt(startX_, 0);
+  const SimulationState placed = simulation->state();
   if (!simulation->settle().converged) {
-    throw std::runtime_error("no resting position was found for '" + name_ +
-                             "'; its springs may be too soft for the weight");
+    simulation->editState() = placed;
+    if (!simulation->letDown()) {
+      throw std::runtime_error("no resting position was found for '" + name_ +
+                               "'; its springs may be too soft for the weight, or the ground too steep to stand on");
+    }
   }
   if (onSettled) onSettled(*simulation);
   if (options_.drop != 0) {
     for (auto& p : simulation->editState().poses) p.p.z() += options_.drop;
   }
-  simulation->setSpeed(options_.speed);
+  // Parked, the tires keep what holds them in place.
+  if (options_.speed > 0 || options_.drop != 0) simulation->setSpeed(options_.speed);
   auto driver = vehicle_ ? std::make_unique<Driver>(*vehicle_, *maneuver_) : nullptr;
   return std::make_unique<Run>(std::move(simulation), std::move(driver));
 }

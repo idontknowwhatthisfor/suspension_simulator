@@ -34,6 +34,7 @@ add_library(susp_core STATIC
   src/core/kinematics.cpp
   src/core/mesh_file.cpp
   src/core/mobility.cpp
+  src/core/rocks.cpp
   src/core/scenario.cpp
   src/core/simulation.cpp
   src/core/step_equations.cpp

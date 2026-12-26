@@ -26,6 +26,7 @@ class OrbitCamera {
   // `active` is false while the pointer is over a control.
   void handleInput(bool active);
   Vec3 eye() const;
+  Vec3 slide() const;  // how far `shift` moves the camera sideways, m
   Camera3D camera() const;
 
  private:

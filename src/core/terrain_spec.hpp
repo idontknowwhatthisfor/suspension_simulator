@@ -32,6 +32,10 @@ struct SlopeLayer {
   double x = 0, length = 0;
   double angle = 0;  // rad, positive uphill
 };
+struct SideSlopeLayer {  // tilts the ground sideways about the centre-line
+  double x = 0, length = 0;
+  double angle = 0;  // rad, positive with the left side higher
+};
 struct SineLayer {
   double x = 0, length = 0, amplitude = 0, wavelength = 1;
   double sidePhase = 0;  // rad, how far the left side is ahead of the right
@@ -42,6 +46,18 @@ struct PotholeLayer {
 };
 struct DitchLayer {
   double x = 0, length = 0, depth = 0;
+};
+struct RocksLayer {  // boulders lying close together
+  double x = 0, length = 0, y = 0, width = 0;
+  double smallest = 0, largest = 0;  // m across
+  double cover = 0.6;                // share of the ground they hide
+  double friction = 0.9;             // of the rock itself
+  unsigned seed = 1;
+};
+struct BoulderLayer {  // a single rock
+  double x = 0, y = 0, size = 0, height = 0;  // m
+  double friction = 0.9;
+  unsigned seed = 1;
 };
 struct HeightmapLayer {  // grayscale image: black = 0, white = maxHeight
   std::string file;
@@ -60,8 +76,8 @@ struct MeshLayer {  // OBJ model, may have overhangs
 };
 
 using LayerShape =
-    std::variant<RoughnessLayer, BumpLayer, HalfRoundLayer, StepLayer, SlopeLayer, SineLayer, PotholeLayer,
-                 DitchLayer, HeightmapLayer, ProfileLayer, MeshLayer>;
+    std::variant<RoughnessLayer, BumpLayer, HalfRoundLayer, StepLayer, SlopeLayer, SideSlopeLayer, SineLayer,
+                 PotholeLayer, DitchLayer, RocksLayer, BoulderLayer, HeightmapLayer, ProfileLayer, MeshLayer>;
 
 struct LayerSpec {
   LayerShape shape;

@@ -517,4 +517,55 @@ SettleResult Simulation::settle() {
   return result;
 }
 
+bool Simulation::letDown() {
+  double lift = 0;
+  for (const auto& w : assembly_.wheels) {
+    const Vec3 c = state_.poses[static_cast<size_t>(w.center.body)].toWorld(w.center.local);
+    for (double along = -1; along <= 1; along += 0.25) {
+      for (double across : {-0.5, 0.0, 0.5}) {
+        const double under = ground_->height(c.x() + along * w.spec.radius, c.y() + across * w.spec.width);
+        lift = std::max(lift, under + w.spec.radius - c.z());
+      }
+    }
+  }
+  for (const auto& hard : assembly_.hardPoints) {
+    const Vec3 p = state_.poses[static_cast<size_t>(hard.at.body)].toWorld(hard.at.local);
+    lift = std::max(lift, ground_->height(p.x(), p.y()) - p.z());
+  }
+  for (size_t b = 0; b < state_.poses.size(); ++b) {
+    if (assembly_.system.offset(static_cast<int>(b)) >= 0) state_.poses[b].p.z() += lift;
+  }
+  state_.velocity.setZero();
+  state_.time = 0;
+  refresh();
+
+  const std::vector<double> brake = controls.brake;
+  controls.brake.assign(brake.size(), 1e5);  // N m, more than any tire can turn
+  // First on a crane that slows every movement down, then by itself.
+  const double slow = std::pow(0.97, h_ / 0.001);
+  constexpr double still = 0.01, crane = 6, alone = 6;  // m/s or rad/s, s
+  int quiet = 0;
+  const auto fastest = [&] { return state_.velocity.head(bodyVelocities_).lpNorm<Eigen::Infinity>(); };
+  while (state_.time < crane && quiet < 200) {
+    step();
+    state_.velocity *= slow;
+    quiet = fastest() < still ? quiet + 1 : 0;
+  }
+  const double let = state_.time;
+  for (quiet = 0; state_.time < let + alone && quiet < 200;) {
+    step();
+    quiet = fastest() < still ? quiet + 1 : 0;
+  }
+
+  controls.brake = brake;
+  state_.time = 0;
+  state_.velocity.setZero();
+  state_.wheelAngle.assign(state_.wheelAngle.size(), 0.0);
+  for (size_t i = 0; i < sensors_.size(); ++i) sensorFilters_[i] = LowPass(assembly_.sensors[i].filter, h_);
+  sensors_.assign(sensors_.size(), 0.0);
+  velocityBefore_ = state_.velocity;
+  refresh();
+  return quiet >= 200;
+}
+
 }  // namespace susp

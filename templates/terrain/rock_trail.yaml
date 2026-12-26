@@ -1,0 +1,43 @@
+# Rock garden, boulders, ledges, a leaning slab and a steep climb. For crawling at walking pace.
+#
+# Axes: x forward, y left, z up. All lengths in metres.
+# See the rough_road template for the features you can add.
+#
+# The rock_crawler vehicle gets through with the crawl maneuver:
+#   susp_sim run rock_crawler rock_trail --maneuver crawl --view
+
+version: 1
+kind: terrain
+name: rock_trail
+size: {length: 92, width: 12}
+start_x: 5
+default_surface: {friction: 0.6}      # dirt; the rocks have a grip of their own, 0.9
+
+layers:
+  - {type: iso8608, class: D, seed: 11}
+
+  # 1. Rock garden: blocks up to knee height, lying close together.
+  - {type: rocks, x: 9, length: 14, size: [0.2, 0.9], cover: 0.7, seed: 4}
+
+  # 2. Two boulders, one for each side, which twist the axles against each other.
+  - {type: boulder, x: 26, y: 0.9, size: 1.7, height: 0.55, seed: 1}
+  - {type: boulder, x: 29, y: -0.9, size: 1.7, height: 0.55, seed: 2}
+
+  # 3. Two ledges with rubble at their feet. The second is as high as a wheel's centre.
+  - {type: step, x: 36, height: 0.40, ramp: 0.12}
+  - {type: rocks, x: 33.5, length: 2.4, size: [0.1, 0.35], cover: 0.4, seed: 7}
+  - {type: step, x: 42, height: 0.50, ramp: 0.12}
+  - {type: rocks, x: 39.5, length: 2.4, size: [0.1, 0.35], cover: 0.4, seed: 8}
+
+  # 4. A slab that leans 25 degrees to the right, with blocks to climb on it.
+  - {type: side_slope, x: 47, length: 14, angle: 25}
+  - {type: rocks, x: 50, length: 8, size: [0.2, 0.6], cover: 0.25, seed: 9}
+
+  # 5. A steep climb over broken rock, and down again.
+  - {type: slope, x: 64, length: 9, angle: 32}
+  - {type: rocks, x: 65, length: 7, size: [0.2, 0.7], cover: 0.5, seed: 10}
+  - {type: slope, x: 77, length: 9, angle: -28}
+
+patches:                              # bare rock: the ledges, the slab and the climb
+  - {x: [33, 62], friction: 0.9}
+  - {x: [63, 87], friction: 0.9}

@@ -9,7 +9,7 @@ design needs no programming.
 - **Any linkage of rigid parts**: wishbones, struts, multilink, trailing arms, solid
   axles, pushrods and rockers, or something new.
 - **Any solid ground**: random roads of a given ISO 8608 class, bumps, kerbs, hills,
-  potholes, ditches, heightmap pictures, measured profiles and 3D models.
+  potholes, ditches, rocks, heightmap pictures, measured profiles and 3D models.
 - **Alignment sweeps**: camber, toe, caster, track change, motion ratio and roll centre.
 - **Complete vehicles** with steering, drive and brakes, live in 3D or straight to CSV.
 - **Compared with reality**: [a truck rebuilt from public data](validation/fed_alpha/README.md)
@@ -35,6 +35,14 @@ Drive one of the starter cars. The arrow keys let you take over:
 ```bash
 ./build/susp_sim run off_roader off_road --speed 5 --view
 ```
+
+Or climb over boulders with [a rock crawler](docs/rock-crawler.md):
+
+```bash
+./build/susp_sim run rock_crawler rock_trail --maneuver crawl --view
+```
+
+![A tube-framed buggy climbing a steep slope of broken rock](docs/images/rock_crawler.png)
 
 To make your own, list the starter files, save the ones you want and edit them:
 
@@ -78,6 +86,7 @@ Anywhere a file is expected, the name of a starter file works too. Run
 - [Terrain files](docs/terrain-format.md)
 - [Vehicle and maneuver files](docs/vehicle-format.md)
 - [How it works, what it was checked against, and its limits](docs/how-it-works.md)
+- [The rock crawler, and how it was designed](docs/rock-crawler.md)
 - [A real truck, recreated](validation/fed_alpha/README.md)
 
 ## Test

@@ -310,6 +310,16 @@ TEST_CASE("broken terrain files are explained, with the right line") {
       {"edge too wide", "depth: 0.07", "depth: 0.07, edge: 0.4", "edge: 0.4", "'edge' cannot be more"},
       {"flat half-round", "type: bump, x: 30, length: 0.5, height: 0.08", "type: half_round, x: 30, radius: 0",
        "radius: 0", "'radius' must be greater than zero"},
+      {"rocks of one size", "type: bump, x: 30, length: 0.5, height: 0.08", "type: rocks, x: 30, length: 9, size: 0.4",
+       "size: 0.4", "'size' must be a list of 2 numbers"},
+      {"rocks the wrong way round", "type: bump, x: 30, length: 0.5, height: 0.08",
+       "type: rocks, x: 30, length: 9, size: [0.8, 0.2]", "size: [0.8", "must be [smallest, largest]"},
+      {"rocks that do not fit", "type: bump, x: 30, length: 0.5, height: 0.08",
+       "type: rocks, x: 30, length: 9, width: 1, size: [0.2, 2]", "size: [0.2", "do not fit in this layer"},
+      {"rocks without gaps", "type: bump, x: 30, length: 0.5, height: 0.08",
+       "type: rocks, x: 30, length: 9, size: [0.2, 0.5], cover: 65", "cover: 65", "up to 0.9"},
+      {"too steep a side slope", "type: bump, x: 30, length: 0.5, height: 0.08",
+       "type: side_slope, x: 30, length: 9, angle: 80", "angle: 80", "between -60 and 60 degrees"},
       {"unknown key", "width: 10}", "wdith: 10}", "wdith", "unknown key 'wdith' (did you mean 'width'?)"},
   };
   for (const auto& c : cases) checkBroken("terrain", base, c);

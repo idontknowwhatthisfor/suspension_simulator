@@ -61,6 +61,11 @@ class Simulation {
   // Finds the position where every force balances, at rest, and starts there.
   SettleResult settle();
 
+  // Lets the model down from just above the ground with its wheels held, and starts
+  // where it comes to rest. For rocks so jagged that settle() finds no balance.
+  // Returns false if it keeps moving.
+  bool letDown();
+
   // Sets the whole model moving forwards with its wheels rolling.
   void setSpeed(double speed);
 

@@ -75,6 +75,17 @@ class Grid {
     const double s = u - i, t = v - j;
     return (1 - t) * ((1 - s) * at(i, j) + s * at(i + 1, j)) + t * ((1 - s) * at(i, j + 1) + s * at(i + 1, j + 1));
   }
+  // Calls visit(i, j, x, y) for every point of the grid within `reach` of a place.
+  template <class Visit>
+  void around(double x, double y, double reach, const Visit& visit) const {
+    const int i0 = std::max(0, static_cast<int>(std::ceil((x - reach - x0_) / dx_)));
+    const int i1 = std::min(nx_ - 1, static_cast<int>(std::floor((x + reach - x0_) / dx_)));
+    const int j0 = std::max(0, static_cast<int>(std::ceil((y - reach - y0_) / dy_)));
+    const int j1 = std::min(ny_ - 1, static_cast<int>(std::floor((y + reach - y0_) / dy_)));
+    for (int j = j0; j <= j1; ++j) {
+      for (int i = i0; i <= i1; ++i) visit(i, j, x0_ + i * dx_, y0_ + j * dy_);
+    }
+  }
 
  private:
   int nx_ = 0, ny_ = 0;
@@ -216,6 +227,19 @@ class Slope : public HeightLayer {
   double grade_;
 };
 
+class SideSlope : public HeightLayer {
+ public:
+  explicit SideSlope(const SideSlopeLayer& s) : s_(s), grade_(std::tan(s.angle)) { from = s.x, to = s.x + s.length; }
+  double height(double x, double y) const override {
+    const double ease = std::min(2.0, 0.25 * s_.length), t = x - s_.x;
+    return grade_ * y * smoothstep(t / ease) * smoothstep((s_.length - t) / ease);
+  }
+
+ private:
+  SideSlopeLayer s_;
+  double grade_;
+};
+
 class Sine : public HeightLayer {
  public:
   explicit Sine(const SineLayer& s) : s_(s) { from = s.x, to = s.x + s.length; }
@@ -256,6 +280,41 @@ class Ditch : public HeightLayer {
 
  private:
   DitchLayer s_;
+};
+
+class Rocks : public HeightLayer {
+ public:
+  Rocks(std::vector<Boulder> boulders, double friction) : boulders_(std::move(boulders)), friction_(friction) {
+    if (boulders_.empty()) {
+      to = from;
+      return;
+    }
+    from = std::numeric_limits<double>::infinity(), to = -from;
+    double right = from, left = to;
+    for (const Boulder& b : boulders_) {
+      from = std::min(from, b.x() - b.reach()), to = std::max(to, b.x() + b.reach());
+      right = std::min(right, b.y() - b.reach()), left = std::max(left, b.y() + b.reach());
+    }
+    const double spacing = std::max(0.02, std::sqrt((to - from) * (left - right) / 4e6));
+    // One more point on every side, where the height is zero.
+    grid_ = Grid(3 + static_cast<int>(std::ceil((to - from) / spacing)),
+                 3 + static_cast<int>(std::ceil((left - right) / spacing)), from - spacing, right - spacing, spacing, spacing);
+    for (const Boulder& b : boulders_) {
+      grid_.around(b.x(), b.y(), b.reach(), [&](int i, int j, double x, double y) {
+        grid_.at(i, j) = std::max(grid_.at(i, j), static_cast<float>(b.height(x, y)));
+      });
+    }
+  }
+  double height(double x, double y) const override { return boulders_.empty() ? 0 : grid_.sample(x, y); }
+  std::optional<double> frictionAt(double x, double y) const override {
+    return height(x, y) > 0.005 ? std::optional(friction_) : std::nullopt;
+  }
+  const std::vector<Boulder>* boulders() const override { return &boulders_; }
+
+ private:
+  std::vector<Boulder> boulders_;
+  double friction_;
+  Grid grid_;
 };
 
 class Heightmap : public HeightLayer {
@@ -381,6 +440,12 @@ std::shared_ptr<const Terrain> Terrain::build(const TerrainSpec& spec, Diagnosti
       made = std::make_unique<Step>(*s2);
     } else if (const auto* s3 = std::get_if<SlopeLayer>(&layer.shape)) {
       made = std::make_unique<Slope>(*s3);
+    } else if (const auto* s10 = std::get_if<SideSlopeLayer>(&layer.shape)) {
+      made = std::make_unique<SideSlope>(*s10);
+    } else if (const auto* s11 = std::get_if<RocksLayer>(&layer.shape)) {
+      made = std::make_unique<Rocks>(layRocks(*s11, spec.width), s11->friction);
+    } else if (const auto* s12 = std::get_if<BoulderLayer>(&layer.shape)) {
+      made = std::make_unique<Rocks>(layRocks(*s12), s12->friction);
     } else if (const auto* s4 = std::get_if<SineLayer>(&layer.shape)) {
       made = std::make_unique<Sine>(*s4);
     } else if (const auto* s5 = std::get_if<PotholeLayer>(&layer.shape)) {
@@ -401,15 +466,28 @@ std::shared_ptr<const Terrain> Terrain::build(const TerrainSpec& spec, Diagnosti
   return terrain;
 }
 
-double Terrain::height(double x, double y) const {
+double Terrain::total(double x, double y, bool withRocks) const {
   // Beyond its borders the terrain carries on at the height of its edge.
   x = std::clamp(x, 0.0, spec_.length);
   y = std::clamp(y, -0.5 * spec_.width, 0.5 * spec_.width);
   double h = 0;
   for (const auto& layer : layers_) {
-    if (x >= layer->from && x <= layer->to) h += layer->height(x, y);
+    if (x < layer->from || x > layer->to || (!withRocks && layer->boulders())) continue;
+    h += layer->height(x, y);
   }
   return h;
+}
+
+double Terrain::height(double x, double y) const { return total(x, y, true); }
+double Terrain::heightWithoutRocks(double x, double y) const { return total(x, y, false); }
+
+std::vector<const Boulder*> Terrain::boulders() const {
+  std::vector<const Boulder*> out;
+  for (const auto& layer : layers_) {
+    if (!layer->boulders()) continue;
+    for (const Boulder& b : *layer->boulders()) out.push_back(&b);
+  }
+  return out;
 }
 
 std::optional<double> Terrain::raycast(const Vec3& from, const Vec3& direction, double reach) const {
@@ -450,10 +528,24 @@ std::optional<double> Terrain::raycast(const Vec3& from, const Vec3& direction, 
   return found;
 }
 
+double Terrain::frictionWithoutRocks(double x, double y) const {
+  return patchAt(x, y).value_or(spec_.friction);
+}
+
 double Terrain::frictionAt(const Vec3& p) const {
+  if (const auto patch = patchAt(p.x(), p.y())) return *patch;  // lies on the rocks too
   double friction = spec_.friction;
+  for (const auto& layer : layers_) {
+    if (p.x() < layer->from || p.x() > layer->to) continue;
+    friction = layer->frictionAt(p.x(), p.y()).value_or(friction);
+  }
+  return friction;
+}
+
+std::optional<double> Terrain::patchAt(double x, double y) const {
+  std::optional<double> friction;
   for (const auto& patch : spec_.patches) {
-    if (p.x() >= patch.xMin && p.x() <= patch.xMax && p.y() >= patch.yMin && p.y() <= patch.yMax) {
+    if (x >= patch.xMin && x <= patch.xMax && y >= patch.yMin && y <= patch.yMax) {
       friction = patch.friction;  // later patches lie on top of earlier ones
     }
   }

@@ -44,9 +44,12 @@ in brackets are optional.
 | `half_round` | `x`, `radius`, [`y`, `width`] | Half a cylinder across the road, a standard test obstacle |
 | `step` | `x`, `height`, [`ramp`] | Kerb. A negative height is a drop. It rises over `ramp` (0.02) |
 | `slope` | `x`, `length`, `angle` | Hill. The ground stays at the height it reaches |
+| `side_slope` | `x`, `length`, `angle` | Ground that leans sideways about the centre-line. A positive angle raises the left side |
 | `sine` | `x`, `length`, `amplitude`, `wavelength`, [`side_phase`] | Regular waves. `side_phase: 180` puts the left and right wheels exactly out of step |
 | `pothole` | `x`, `length`, `width`, `depth`, [`y`, `edge`] | Hole with a sloping rim `edge` (0.05) wide |
 | `ditch` | `x`, `length`, `depth` | Rounded trench across the road |
+| `rocks` | `x`, `length`, `size`, [`cover`, `y`, `width`, `friction`, `seed`] | Boulders lying close together, from `[smallest, largest]` across. They hide the share `cover` (0.6) of the ground |
+| `boulder` | `x`, `size`, [`y`, `height`, `friction`, `seed`] | A single one, `size` across and half as high unless you give a `height` |
 | `heightmap` | `file`, `x`, `max_height`, [`length`, `y`, `width`] | Grayscale picture (PNG, JPEG or BMP): black is 0, white is `max_height` |
 | `profile` | `file`, [`x`] | CSV with `x, height` or `x, left, right` on each line |
 | `mesh` | `file`, `position`, [`yaw`, `scale`, `up`] | OBJ model, placed at `[x, y, z]`. It may have overhangs. `up: y` for models drawn that way |
@@ -57,5 +60,9 @@ a `length`, the picture keeps its proportions.
 
 The roads made by `iso8608` have the roughness spectrum the standard gives for their
 class, and the same `seed` always gives the same road.
+
+Rocks are partly buried and do not move. They stand 35 to 65% as high as they are wide,
+and have a `friction` of their own (0.9). Another `seed` gives other rocks. A patch
+covers the rocks in it as well, so it can make them wet or icy.
 
 `examples/every_layer.yaml` uses all of them.

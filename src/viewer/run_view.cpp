@@ -110,7 +110,7 @@ class RunView {
     }
     const Viewpoint& v = kViewpoints[viewpoint_];
     turn_ = v.yaw * kDeg;
-    camera_.pitch = v.pitch * kDeg;
+    camera_.pitch = tilt_ = v.pitch * kDeg;
     // Step back when the charts leave little room beside them.
     const double room = (window_.width() - kChartPanelWidth) / window_.height();
     camera_.distance = (5.2 * track + 1.25 * (front - rear)) * std::max(1.0, 1.15 / room);
@@ -185,9 +185,11 @@ class RunView {
       // The mouse moves the camera relative to the car.
       const Vec3 target = camera_.target;
       const double yaw = camera_.yaw;
+      camera_.pitch = tilt_;
       camera_.handleInput(!pointerTaken_);
       offset_ += camera_.target - target;
       turn_ += camera_.yaw - yaw;
+      tilt_ = camera_.pitch;
     }
     // Follow closely along the road, but gently up and down, so the body's
     // own movement can be seen. Turn with the car, a little behind it.
@@ -200,11 +202,31 @@ class RunView {
     heading_ += std::remainder(heading - heading_, 2 * kPi) * ease(4);
     camera_.target = follow_ + offset_;
     camera_.yaw = heading_ + turn_;
+    camera_.shift = showCharts_ ? 0.5 * (kChartPanelWidth + kMargin) / window_.height() : 0;
+    lift_ += (liftOverGround() - lift_) * ease(5);
+    camera_.pitch = std::min(tilt_ + lift_, 1.5);
+  }
+
+  // How much steeper the camera must look down for no hill to be in the way, rad.
+  double liftOverGround() const {
+    const Terrain* t = scenario_.terrain();
+    if (!t) return 0;
+    OrbitCamera raised = camera_;
+    const auto isClear = [&] {
+      const Vec3 sight = raised.eye() + raised.slide() - raised.target;
+      for (int i = 10; i <= 50; ++i) {  // close enough together to notice a single rock
+        const double along = 0.02 * i;
+        const Vec3 p = raised.target + along * sight;
+        if (p.z() < t->height(p.x(), p.y()) + 0.4 * along) return false;
+      }
+      return true;
+    };
+    for (raised.pitch = tilt_; raised.pitch < 1.5 && !isClear();) raised.pitch += 0.02;
+    return raised.pitch - tilt_;
   }
 
   void scene(Renderer& r) {
     const auto& state = simulation_->state();
-    camera_.shift = showCharts_ ? 0.5 * (kChartPanelWidth + kMargin) / window_.height() : 0;
     std::vector<double> racks;
     for (size_t i = 0; i < simulation_->assembly().suspensions.size(); ++i) {
       racks.push_back(simulation_->rack(static_cast<int>(i)));
@@ -428,6 +450,7 @@ class RunView {
   OrbitCamera camera_;
   Vec3 follow_ = Vec3::Zero(), offset_ = Vec3::Zero();
   double heading_ = 0, turn_ = 0;  // rad, of the car and of the camera relative to it
+  double tilt_ = 0, lift_ = 0;     // rad the camera looks down, and more so to see over a hill
   int viewpoint_ = 0;
 
   double screenshotAt_ = 0, behind_ = 0;

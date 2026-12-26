@@ -447,6 +447,53 @@ TEST_CASE("the racing car copes with smooth ground") { driveEverywhere("formula"
 TEST_CASE("the rock crawler copes with every road") { driveEverywhere("rock_crawler", kRoads); }
 TEST_CASE("the rock crawler copes with the trail") { driveEverywhere("rock_crawler", {"off_road"}); }
 
+TEST_CASE("the rock crawler gets over the rock trail") {
+  const Drive d = drive(vehicleTemplate("rock_crawler"), templateText("maneuver", "crawl"),
+                        ground(templateText("terrain", "rock_trail")));
+  CHECK_FALSE(Scenario::rolledOver(d.run->simulation()));
+  CHECK(d.last("x_m") > 90.9);
+  CHECK(d.least("y_m") > -1.5);
+  CHECK(d.most("y_m") < 1.5);
+  CHECK(d.run->simulation().jointError() < 1e-6);
+}
+
+TEST_CASE("the off-roader gets stuck on the rock trail") {
+  const Drive d = drive(vehicleTemplate("off_roader"), "speed: 1\ncrawl: true\nduration: 60",
+                        ground(templateText("terrain", "rock_trail")));
+  CHECK(d.last("x_m") < 32);  // the boulders start at 26 m
+}
+
+TEST_CASE("a car can start anywhere among rocks") {
+  // In some places the push of the rocks jumps from one direction to another, so
+  // that no perfect balance exists.
+  for (const char* name : {"rock_crawler", "off_roader"}) {
+    for (double x : {12.0, 13.0, 14.8, 18.0, 18.5, 19.7, 22.5}) {
+      INFO(name << " at " << x << " m");
+      const auto rocks = ground("size: {length: 40, width: 10}\nstart_x: " + std::to_string(x) +
+                                "\nlayers:\n  - {type: rocks, x: 8, length: 22, size: [0.2, 1], cover: 0.65, seed: 5}\n");
+      const Scenario s(vehicleTemplate(name), maneuver("speed: 0\nthrottle: 0\nbrake: 1\nsteer: 0\nduration: 2"), rocks, {});
+      const auto run = s.start();
+      const Simulation& sim = run->simulation();
+      const Vec3 at = sim.state().poses[0].p;
+      CHECK(sim.state().time == 0);
+      while (!s.finished(sim)) run->step();
+      // It stays there, once its tires have stretched enough to hold it.
+      CHECK((sim.state().poses[0].p - at).norm() < 0.12);
+      CHECK(sim.linearVelocity(0).norm() < 0.03);
+    }
+  }
+}
+
+TEST_CASE("letting a car down ends where the static solver says") {
+  Simulation solved(buildVehicle(vehicleTemplate("rock_crawler")), std::make_shared<FlatGround>());
+  REQUIRE(solved.settle().converged);
+  Simulation lowered(buildVehicle(vehicleTemplate("rock_crawler")), std::make_shared<FlatGround>());
+  REQUIRE(lowered.letDown());
+  // Within 5 mm, as tires that cannot roll hold the car up a little.
+  CHECK((solved.state().poses[0].p - lowered.state().poses[0].p).norm() < 0.005);
+  for (size_t w = 0; w < 4; ++w) CHECK(lowered.wheels()[w].load == Approx(solved.wheels()[w].load).epsilon(0.02));
+}
+
 TEST_CASE("a reckless swerve rolls a tall car, and the run stops") {
   VehicleSpec v = vehicleTemplate("off_roader");
   v.com.z() = 1.5;  // a very top-heavy load

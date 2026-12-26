@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 
 #include "viewer/theme.hpp"
 
@@ -34,6 +35,52 @@ Color mixed(Color a, Color b, double t) {
     return static_cast<unsigned char>(std::lround(x + (y - x) * std::clamp(t, 0.0, 1.0)));
   };
   return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), 255};
+}
+
+// One boulder, as rings from its top down to the line where it meets the ground.
+void addBoulder(MeshBuilder& b, const Boulder& rock, const Terrain& terrain, Color color) {
+  const int around = std::clamp(static_cast<int>(2 * kPi * rock.reach() / 0.05), 14, 64);
+  const int rings = std::clamp(static_cast<int>(rock.reach() / 0.03), 5, 18);
+  const double top = rock.height(rock.x(), rock.y());
+  struct Corner {
+    Vec3 p, n;
+    Color c;
+  };
+  const auto corner = [&](double x, double y, double sunk) -> Corner {
+    const auto surface = [&](double px, double py) { return terrain.heightWithoutRocks(px, py) + rock.height(px, py); };
+    constexpr double e = 0.008;
+    const Vec3 n(surface(x - e, y) - surface(x + e, y), surface(x, y - e) - surface(x, y + e), 2 * e);
+    // Less daylight reaches the gaps between rocks.
+    const double light = 0.66 + 0.34 * std::clamp(rock.height(x, y) / (0.6 * top), 0.0, 1.0);
+    return {Vec3(x, y, surface(x, y) - sunk), n.normalized(), mixed(BLACK, color, light)};
+  };
+  // Corners along one spoke, from the middle to the foot and a little below it.
+  const auto spoke = [&](int i) {
+    const double angle = 2 * kPi * i / around, c = std::cos(angle), s = std::sin(angle);
+    double inside = 0, outside = rock.reach();
+    for (int k = 0; k < 20; ++k) {
+      const double middle = 0.5 * (inside + outside);
+      (rock.height(rock.x() + middle * c, rock.y() + middle * s) > 0 ? inside : outside) = middle;
+    }
+    std::vector<Corner> out;
+    for (int k = 0; k <= rings; ++k) {
+      const double r = inside * std::pow(static_cast<double>(k) / rings, 0.7);  // closer together near the foot
+      out.push_back(corner(rock.x() + r * c, rock.y() + r * s, 0));
+    }
+    out.push_back(corner(rock.x() + inside * c, rock.y() + inside * s, 0.1));
+    return out;
+  };
+  const std::vector<Corner> first = spoke(0);
+  std::vector<Corner> last = first;
+  for (int i = 1; i <= around; ++i) {
+    std::vector<Corner> next = i == around ? first : spoke(i);
+    for (size_t k = 0; k + 1 < next.size(); ++k) {
+      const Corner &p = last[k], &q = last[k + 1], &r = next[k + 1], &s = next[k];
+      b.triangle({p.p, q.p, r.p}, {p.n, q.n, r.n}, {p.c, q.c, r.c});
+      if (k > 0) b.triangle({p.p, r.p, s.p}, {p.n, r.n, s.n}, {p.c, r.c, s.c});
+    }
+    last.swap(next);
+  }
 }
 
 }  // namespace
@@ -83,21 +130,27 @@ TerrainArt::TerrainArt(const Terrain* terrain) {
   ys.insert(ys.begin(), {-half - kApron, -half - 0.3 * kApron, -half - 0.02});
   ys.insert(ys.end(), {half + 0.02, half + 0.3 * kApron, half + kApron});
 
-  const auto point = [&](double x, double y) { return Vec3(x, y, terrain->height(x, y)); };
+  // Rocks are drawn on their own, on top.
+  const auto height = [&](double x, double y) { return terrain->heightWithoutRocks(x, y); };
+  const auto point = [&](double x, double y) { return Vec3(x, y, height(x, y)); };
   const auto normal = [&](double x, double y) {
     constexpr double e = 0.02;
-    return Vec3(terrain->height(x - e, y) - terrain->height(x + e, y),
-                terrain->height(x, y - e) - terrain->height(x, y + e), 2 * e).normalized();
+    return Vec3(height(x - e, y) - height(x + e, y), height(x, y - e) - height(x, y + e), 2 * e).normalized();
+  };
+  const std::vector<const Boulder*> boulders = terrain->boulders();
+  // Colours multiply the ground colour. Grip decides them: grey asphalt, or bare
+  // rock where there are boulders, tan dirt, pale blue snow, then ice.
+  const auto colorOfGrip = [&](double grip) -> Color {
+    const Color ice{150, 200, 250, 255}, snow{214, 234, 255, 255}, dirt{238, 222, 196, 255},
+        asphalt{250, 250, 250, 255}, rock{206, 188, 172, 255};
+    if (grip < 0.35) return mixed(ice, snow, (grip - 0.1) / 0.2);
+    return grip < 0.6 ? mixed(snow, dirt, (grip - 0.35) / 0.1)
+                      : mixed(dirt, boulders.empty() ? asphalt : rock, (grip - 0.65) / 0.15);
   };
   const auto color = [&](double x, double y) -> Color {
-    // Colours multiply the ground colour. Grip decides them: grey asphalt, tan
-    // dirt, pale blue snow, then ice. The surroundings are a little darker.
+    // The surroundings are a little darker.
     if (std::abs(y) > half + 0.01 || x < 0 || x > spec.length) return {218, 221, 214, 255};
-    const Color ice{150, 200, 250, 255}, snow{214, 234, 255, 255}, dirt{238, 222, 196, 255},
-        asphalt{250, 250, 250, 255};
-    const double grip = terrain->frictionAt({x, y, 0});
-    if (grip < 0.35) return mixed(ice, snow, (grip - 0.1) / 0.2);
-    return grip < 0.6 ? mixed(snow, dirt, (grip - 0.35) / 0.1) : mixed(dirt, asphalt, (grip - 0.65) / 0.15);
+    return colorOfGrip(terrain->frictionWithoutRocks(x, y));
   };
 
   const auto addPiece = [&](const std::vector<double>& lines) {
@@ -128,6 +181,18 @@ TerrainArt::TerrainArt(const Terrain* terrain) {
     begin = end;
   }
   addPiece({spec.length, spec.length + 0.02, spec.length + 0.3 * kApron, spec.length + kApron});
+
+  std::map<int, MeshBuilder> rocks;  // by stretch of road
+  for (const Boulder* rock : boulders) {
+    // They differ a little from each other, unless they are covered in snow or ice.
+    const Color stone = mixed({176, 160, 146, 255}, {226, 208, 190, 255}, rock->shade());
+    const double grip = terrain->frictionAt({rock->x(), rock->y(), 0});
+    addBoulder(rocks[static_cast<int>(std::floor(rock->x() / pieceLength))], *rock, *terrain,
+               grip < 0.35 ? colorOfGrip(grip) : stone);
+  }
+  for (const auto& [stretch, mesh] : rocks) {
+    ground_.push_back({(stretch - 1) * pieceLength, (stretch + 2) * pieceLength, mesh.upload()});
+  }
 
   if (const MeshSearch* models = terrain->models()) {
     MeshBuilder b;

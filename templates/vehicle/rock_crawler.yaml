@@ -4,7 +4,7 @@
 # See the sports_sedan template for an explanation of each section.
 #
 # Drive it with the crawl maneuver:
-#   susp_sim run rock_crawler off_road --maneuver crawl --view
+#   susp_sim run rock_crawler rock_trail --maneuver crawl --view
 
 version: 1
 kind: vehicle

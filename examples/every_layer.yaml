@@ -1,11 +1,12 @@
-# One of every terrain layer, one after another. The last three read other files.
+# One of every terrain layer, one after another. The heightmap, the profile and the mesh
+# read other files.
 #
 # Run it with:  susp_sim run double_wishbone examples/every_layer.yaml --speed 5 --view
 
 version: 1
 kind: terrain
 name: every_layer
-size: {length: 180, width: 10}
+size: {length: 215, width: 10}
 default_surface: {friction: 0.8}
 
 layers:
@@ -22,6 +23,9 @@ layers:
   - {type: heightmap, file: rocks.png, x: 102, max_height: 0.10}
   - {type: profile, file: measured_road.csv, x: 118}
   - {type: mesh, file: log.obj, position: [160, 0, 0]}
+  - {type: rocks, x: 168, length: 8, size: [0.1, 0.3], cover: 0.5, seed: 2}
+  - {type: boulder, x: 182, y: 0.75, size: 1.0, height: 0.15}
+  - {type: side_slope, x: 188, length: 16, angle: 10}
 
 patches:
   - {x: [118, 148], friction: 0.5}

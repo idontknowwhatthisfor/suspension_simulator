@@ -12,9 +12,12 @@
 #   bump       x, length, height, [y, width]
 #   step       x, height (negative = drop), [ramp]
 #   slope      x, length, angle (degrees, positive uphill)
+#   side_slope x, length, angle (degrees, positive raises the left side)
 #   sine       x, length, amplitude, wavelength, [side_phase (degrees, left vs right)]
 #   pothole    x, length, width, depth, [y, edge]
 #   ditch      x, length, depth
+#   rocks      x, length, size ([smallest, largest] across), [cover, y, width, friction, seed]
+#   boulder    x, size, [y, height, friction, seed]
 #   heightmap  file (grayscale image), x, max_height, [length, y, width]
 #   profile    file (CSV: x, height  or  x, left, right), [x]
 #   mesh       file (OBJ model, may overhang), position, [yaw, scale, up]

@@ -47,7 +47,7 @@ the brakes hold a parked car still.
 
 Skids, skid plates and the corners of the body are covered in points that cannot sink
 into the ground. A point that does is pushed out the shortest way, with a friction of
-0.4. That is how an axle comes to rest on a rock.
+0.4. That is how an axle comes to rest on a boulder.
 
 A locked differential is a stiff shaft between two wheels, or between two axles. It
 passes on whatever torque keeps them turning together. On ground with good grip the
@@ -83,7 +83,8 @@ tires matter most.
 
 - **Parts are rigid.** Twist beams and leaf springs, which work by bending, can only
   be approximated with several parts and springs.
-- **The ground is solid.** There is no mud, sand or snow that gives way.
+- **The ground is solid.** There is no mud, sand or snow that gives way, and rocks stay
+  where they are.
 - **Tires are simplified.** The presets are typical values, good for comparing
   designs. There is no self-aligning torque, temperature or wear.
 - **Bodies do not flex.** A real frame adds its own shaking to a hard hit.

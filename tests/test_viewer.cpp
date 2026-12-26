@@ -171,6 +171,37 @@ TEST_CASE("the driving view stops at the end and can show every terrain") {
   });
 }
 
+TEST_CASE("a buggy on a steep slope is in full view, with its rocks") {
+  withDisplay([] {
+    Diagnostics diag;
+    const auto car = loadVehicle(*YamlDocument::fromText(templateText("vehicle", "rock_crawler"), "t", diag), diag);
+    const auto plan = loadManeuver(*YamlDocument::fromText(templateText("maneuver", "crawl"), "t", diag), diag);
+    REQUIRE(car);
+    REQUIRE(plan);
+    // The camera starts ahead and to the left, where this slope is higher than it.
+    const auto slope = Terrain::build(terrain("size: {length: 60, width: 24}\nstart_x: 25\nlayers:\n"
+                                              "  - {type: side_slope, x: 5, length: 50, angle: 32}\n"
+                                              "  - {type: rocks, x: 27, length: 12, size: [0.2, 0.7], cover: 0.5}\n"), diag);
+    REQUIRE(slope);
+    const auto path = std::filesystem::temp_directory_path() / "susp_sim_buggy_test.png";
+    WindowOptions w;
+    w.screenshot = path.string();
+    viewRun(Scenario(*car, *plan, slope, {}), w, 0.5);
+    Image image = LoadImage(path.string().c_str());
+    // Nothing else in the picture has the dull blue of its frame.
+    int blue = 0, all = 0;
+    for (int y = 0; y < image.height; y += 2) {
+      for (int x = 0; x < image.width; x += 2, ++all) {
+        const Color c = GetImageColor(image, x, y);
+        blue += c.r < 80 && c.b < 180 && c.b > c.r + 30 && c.g > c.r + 10 && c.b > c.g + 15;
+      }
+    }
+    CHECK(static_cast<double>(blue) / all > 0.008);  // twice that when written, and none from inside the hill
+    UnloadImage(image);
+    std::filesystem::remove(path);
+  });
+}
+
 TEST_CASE("a car can be driven with the arrow keys") {
   withDisplay([] {
     Diagnostics diag;

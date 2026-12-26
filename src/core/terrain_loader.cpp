@@ -6,8 +6,8 @@ namespace susp {
 
 namespace {
 
-const std::vector<std::string> kLayerTypes{"iso8608", "bump",  "half_round", "step",    "slope", "sine",
-                                           "pothole", "ditch", "heightmap",  "profile", "mesh"};
+const std::vector<std::string> kLayerTypes{"iso8608", "bump",  "half_round", "step",    "slope",     "side_slope", "sine",
+                                           "pothole", "ditch", "rocks",      "boulder", "heightmap", "profile",    "mesh"};
 
 class Loader {
  public:
@@ -63,9 +63,12 @@ class Loader {
       else if (type == "half_round") layer.shape = readHalfRound(map);
       else if (type == "step") layer.shape = readStep(map);
       else if (type == "slope") layer.shape = readSlope(map);
+      else if (type == "side_slope") layer.shape = readSideSlope(map);
       else if (type == "sine") layer.shape = readSine(map);
       else if (type == "pothole") layer.shape = readPothole(map);
       else if (type == "ditch") layer.shape = readDitch(map);
+      else if (type == "rocks") layer.shape = readRocks(map);
+      else if (type == "boulder") layer.shape = readBoulder(map);
       else if (type == "heightmap") layer.shape = readHeightmap(map);
       else if (type == "profile") layer.shape = readProfile(map);
       else if (type == "mesh") layer.shape = readMesh(map);
@@ -89,6 +92,13 @@ class Loader {
     return x;
   }
 
+  unsigned readSeed(MapReader& map) {
+    const double seed = map.number("seed", 1, Range::NonNegative);
+    if (seed == std::floor(seed) && seed <= 4294967295.0) return static_cast<unsigned>(seed);
+    map.errorAt("seed", "'seed' must be a whole number");
+    return 1;
+  }
+
   RoughnessLayer readRoughness(MapReader& map) {
     RoughnessLayer s;
     const std::string c = map.requireText("class");
@@ -97,12 +107,7 @@ class Loader {
     } else if (!c.empty()) {
       map.errorAt("class", "'class' must be a letter from A (very good road) to H (very poor)");
     }
-    const double seed = map.number("seed", 1, Range::NonNegative);
-    if (seed != std::floor(seed) || seed > 4294967295.0) {
-      map.errorAt("seed", "'seed' must be a whole number");
-    } else {
-      s.seed = static_cast<unsigned>(seed);
-    }
+    s.seed = readSeed(map);
     s.x = map.number("x", 0, Range::NonNegative);
     s.length = map.number("length", 0, Range::Positive);
     return s;
@@ -137,6 +142,45 @@ class Loader {
     s.length = map.requireNumber("length", "m", Range::Positive);
     s.angle = map.requireNumber("angle", "degrees, positive uphill") * kDeg;
     if (std::abs(s.angle) > 60 * kDeg) map.errorAt("angle", "'angle' must be between -60 and 60 degrees");
+    return s;
+  }
+  SideSlopeLayer readSideSlope(MapReader& map) {
+    SideSlopeLayer s;
+    s.x = readX(map);
+    s.length = map.requireNumber("length", "m", Range::Positive);
+    s.angle = map.requireNumber("angle", "degrees, positive with the left side higher") * kDeg;
+    if (std::abs(s.angle) > 60 * kDeg) map.errorAt("angle", "'angle' must be between -60 and 60 degrees");
+    return s;
+  }
+  RocksLayer readRocks(MapReader& map) {
+    RocksLayer s;
+    s.x = readX(map);
+    s.length = map.requireNumber("length", "m", Range::Positive);
+    s.y = map.number("y", 0);
+    s.width = map.number("width", 0, Range::Positive);
+    if (const auto size = map.numbers("size", 2, true)) {
+      s.smallest = (*size)[0];
+      s.largest = (*size)[1];
+      if (s.smallest < 0.05 || s.smallest > s.largest) {
+        map.errorAt("size", "'size' must be [smallest, largest] in m across, from 0.05 up");
+      } else if (s.largest > 0.9 * std::min(s.length, s.width > 0 ? s.width : spec_.width)) {
+        map.errorAt("size", "the largest rocks do not fit in this layer");
+      }
+    }
+    s.cover = map.number("cover", s.cover, Range::Positive);
+    if (s.cover > 0.9) map.errorAt("cover", "'cover' is the share of the ground under rocks, up to 0.9");
+    s.friction = map.number("friction", s.friction, Range::NonNegative);
+    s.seed = readSeed(map);
+    return s;
+  }
+  BoulderLayer readBoulder(MapReader& map) {
+    BoulderLayer s;
+    s.x = readX(map);
+    s.y = map.number("y", 0);
+    s.size = map.requireNumber("size", "m across", Range::Positive);
+    s.height = map.number("height", 0.5 * s.size, Range::Positive);
+    s.friction = map.number("friction", s.friction, Range::NonNegative);
+    s.seed = readSeed(map);
     return s;
   }
   SineLayer readSine(MapReader& map) {

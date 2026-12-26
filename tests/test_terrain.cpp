@@ -82,6 +82,31 @@ TEST_CASE("each terrain layer has the shape its settings describe") {
     CHECK(left == Approx(0.1).margin(1e-4));
     CHECK(right == Approx(0.1).margin(1e-4));
   }
+  SECTION("side slope") {
+    const auto t = buildTerrain("  - {type: side_slope, x: 20, length: 20, angle: 25}\n");
+    CHECK(t->height(30, 2) == Approx(2 * std::tan(25 * kDeg)));  // the left side is higher
+    CHECK(t->height(30, -2) == Approx(-2 * std::tan(25 * kDeg)));
+    CHECK(t->height(30, 0) == 0);
+    CHECK(t->height(19.9, 2) == 0);
+    CHECK(t->height(40.1, 2) == 0);
+  }
+  SECTION("boulder") {
+    for (const auto& [size, height] : {std::pair(1.6, 0.5), std::pair(0.6, 0.6), std::pair(1.0, 0.2)}) {
+      for (int seed = 1; seed <= 8; ++seed) {
+        INFO(size << " m across, " << height << " m high, seed " << seed);
+        const auto t = buildTerrain("  - {type: boulder, x: 30, y: 1, size: " + std::to_string(size) + ", height: " +
+                                    std::to_string(height) + ", seed: " + std::to_string(seed) + "}\n");
+        CHECK(t->height(30 + 0.5 * size, 1) == Approx(height).epsilon(0.02));
+        CHECK(t->heightWithoutRocks(30 + 0.5 * size, 1) == 0);
+        for (double a = 0; a < 2 * kPi; a += 0.1) {
+          const auto at = [&](double r) { return t->height(30 + 0.5 * size + r * std::cos(a), 1 + r * std::sin(a)); };
+          CHECK(at(0.5 * size + 0.03) == 0);  // it ends within its circle...
+          CHECK(at(0.30 * size) > 0);         // ...and fills most of it
+          CHECK(at(0.2 * size) <= height * 1.02);
+        }
+      }
+    }
+  }
   SECTION("pothole and ditch") {
     const auto t = buildTerrain("  - {type: pothole, x: 10, y: 0.7, length: 1, width: 0.6, depth: 0.08}\n"
                                 "  - {type: ditch, x: 20, length: 2, depth: 0.3}\n");
@@ -146,6 +171,61 @@ TEST_CASE("random roads have the ISO 8608 roughness of their class") {
   CHECK(a->height(33.3, 1.2) != c->height(33.3, 1.2));
 }
 
+TEST_CASE("rocks cover the share of the ground that their layer says") {
+  const auto field = [](double cover, int seed, const std::string& more = "") {
+    return buildTerrain("  - {type: rocks, x: 20, length: 30, y: 1, width: 6, size: [0.2, 0.8], cover: " + std::to_string(cover) +
+                        ", seed: " + std::to_string(seed) + more + "}\n");
+  };
+  for (double cover : {0.2, 0.45, 0.65}) {
+    for (int seed : {1, 2, 3}) {
+      INFO("cover " << cover << ", seed " << seed);
+      const auto t = field(cover, seed);
+      int hidden = 0, all = 0;
+      double highest = 0;
+      for (double x = 20; x < 50; x += 0.05) {
+        for (double y = -2; y < 4; y += 0.05, ++all) {
+          const double h = t->height(x, y);
+          hidden += h > 0.01;
+          highest = std::max(highest, h);
+          // Rocks have the grip of rock, and the ground between them its own.
+          if (h > 0.01) CHECK(t->frictionAt({x, y, h}) == Approx(0.9));
+        }
+      }
+      CHECK(static_cast<double>(hidden) / all == Approx(cover).epsilon(0.12));
+      CHECK(highest > 0.3 * 0.7);   // at least one large rock
+      CHECK(highest < 0.65 * 0.8 + 0.01);
+      for (double y = -5; y <= 5; y += 0.1) {
+        CHECK(t->height(19.95, y) == 0);
+        CHECK(t->height(50.05, y) == 0);
+      }
+      for (double x = 0; x <= 100; x += 0.1) {
+        CHECK(t->height(x, -2.05) == 0);
+        CHECK(t->height(x, 4.05) == 0);
+      }
+    }
+  }
+
+  // Same seed, same rocks; another seed, other rocks.
+  const auto a = field(0.6, 5), b = field(0.6, 5), c = field(0.6, 6);
+  double same = 0, other = 0;
+  for (double x = 20; x < 50; x += 0.1) {
+    same += std::abs(a->height(x, 1) - b->height(x, 1));
+    other += std::abs(a->height(x, 1) - c->height(x, 1));
+  }
+  CHECK(same == 0);
+  CHECK(other > 5);
+
+  // A patch lies on top of the rocks, and rocks can be slippery by themselves.
+  const auto iced = buildTerrain("  - {type: boulder, x: 30, size: 1}\n  - {type: boulder, x: 40, size: 1, friction: 0.3}\n",
+                                 "patches:\n  - {x: [30.4, 35], friction: 0.1}\n");
+  CHECK(iced->frictionAt({30.3, 0, 0}) == 0.9);
+  CHECK(iced->frictionAt({30.5, 0, 0}) == 0.1);
+  CHECK(iced->frictionAt({40.5, 0, 0}) == 0.3);
+  CHECK(iced->frictionAt({45, 0, 0}) == 0.9);
+  CHECK(iced->frictionWithoutRocks(40.5, 0) == 0.9);
+  CHECK(iced->boulders().size() == 2);
+}
+
 TEST_CASE("pictures become height") {
   // Brightness rises from left to right, and the top half is twice as bright.
   const auto t = buildTerrain("  - {type: heightmap, file: " + kData + "/ramp16.png, x: 40, length: 8, width: 6, max_height: 0.4}\n");
@@ -185,8 +265,7 @@ TEST_CASE("rays find the first surface they meet") {
   std::mt19937 rng(11);
   std::uniform_real_distribution<double> u(-1, 1);
 
-  SECTION("on uneven ground") {
-    const auto t = buildTerrain("  - {type: iso8608, class: F, seed: 2}\n  - {type: step, x: 50, height: 0.2}\n");
+  const auto onGround = [&](const std::shared_ptr<const Terrain>& t) {
     int hits = 0;
     for (int k = 0; k < 2000; ++k) {
       const double x = 50 + 3 * u(rng), y = 2 * u(rng);
@@ -206,6 +285,9 @@ TEST_CASE("rays find the first surface they meet") {
       }
     }
     CHECK(hits > 500);
+  };
+  SECTION("on uneven ground") {
+    onGround(buildTerrain("  - {type: iso8608, class: F, seed: 2}\n  - {type: step, x: 50, height: 0.2}\n"));
   }
 
   SECTION("among many triangles") {
