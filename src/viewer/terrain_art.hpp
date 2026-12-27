@@ -10,20 +10,21 @@ namespace susp {
 
 class TerrainArt {
  public:
-  // Null draws plain flat ground.
+  // Null draws plain flat ground without end.
   explicit TerrainArt(const Terrain* terrain);
   ~TerrainArt();
   TerrainArt(const TerrainArt&) = delete;
   TerrainArt& operator=(const TerrainArt&) = delete;
 
-  // Draws the parts within `range` metres of x = `around`.
-  void draw(Renderer& r, double around, double range, const std::vector<GroundShadow>& shadows) const;
+  // Draws the parts within `range` metres along the road.
+  void draw(Renderer& r, const Vec3& around, double range, const std::vector<GroundShadow>& shadows) const;
 
  private:
   struct Piece {
     double xMin, xMax;
     Mesh mesh;
   };
+  bool endless_;
   std::vector<Piece> ground_;
   std::vector<Mesh> models_;
 };

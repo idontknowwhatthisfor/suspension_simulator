@@ -233,7 +233,7 @@ class RunView {
     r.begin(camera_, 25, 90);
     std::vector<GroundShadow> shadows = art_->shadows(state.poses, {});
     if (body_) shadows.push_back(body_->shadow(chassis()));
-    terrainArt_.draw(r, camera_.target.x(), 95, shadows);
+    terrainArt_.draw(r, camera_.target, 95, shadows);
     if (!body_) drawLoad(r);
     if (arrows_) {
       for (size_t i = 0; i < simulation_->wheels().size(); ++i) {

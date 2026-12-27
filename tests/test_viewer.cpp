@@ -6,6 +6,7 @@
 #include "viewer/menu_view.hpp"
 #include "viewer/run_view.hpp"
 #include "viewer/sweep_view.hpp"
+#include "viewer/theme.hpp"
 #include "viewer_robot.hpp"
 
 using namespace susp;
@@ -168,6 +169,31 @@ TEST_CASE("the driving view stops at the end and can show every terrain") {
       viewRun(scenario("double_wishbone", templateText("terrain", name), 5), w, 0.5);
       Image image = LoadImage(path.string().c_str());
       CHECK(countColors(image) > 60);
+      UnloadImage(image);
+    }
+    std::filesystem::remove(path);
+  });
+}
+
+TEST_CASE("without a terrain the ground goes on for as long as the car drives") {
+  withDisplay([] {
+    Diagnostics diag;
+    const auto car = loadVehicle(*YamlDocument::fromText(templateText("vehicle", "sports_sedan"), "t", diag), diag);
+    const auto plan = loadManeuver(*YamlDocument::fromText("speed: 60", "t", diag), diag);
+    REQUIRE(car);
+    REQUIRE(plan);
+    const auto path = std::filesystem::temp_directory_path() / "susp_sim_far_test.png";
+    for (double at : {0.1, 5.0}) {  // s, so 6 and 300 m down the road
+      INFO(at << " s");
+      WindowOptions w;
+      w.width = 800;
+      w.height = 500;
+      w.screenshot = path.string();
+      viewRun(Scenario(*car, *plan, nullptr, {}), w, at);
+      Image image = LoadImage(path.string().c_str());
+      // The bottom left corner shows ground, darker than the sky, with nothing in front of it.
+      const Color c = GetImageColor(image, 3, image.height - 4);
+      CHECK(static_cast<int>(c.r) < theme::kSky.r - 10);
       UnloadImage(image);
     }
     std::filesystem::remove(path);

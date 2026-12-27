@@ -416,7 +416,8 @@ void Renderer::mesh(const Mesh& mesh, const Vec3& position, const Mat3& rotation
   draw(mesh, m, color);
 }
 
-void Renderer::ground(const Mesh& mesh, const std::vector<GroundShadow>& shadows, double gridSize) {
+void Renderer::ground(const Mesh& mesh, const Vec3& position, const std::vector<GroundShadow>& shadows,
+                      double gridSize) {
   float place[4 * kMaxShadows] = {}, shape[4 * kMaxShadows] = {};
   const int count = std::min<int>(kMaxShadows, static_cast<int>(shadows.size()));
   for (int i = 0; i < count; ++i) {
@@ -434,9 +435,11 @@ void Renderer::ground(const Mesh& mesh, const std::vector<GroundShadow>& shadows
   SetShaderValueV(ground_.shader, shadowShape_, shape, SHADER_UNIFORM_VEC4, kMaxShadows);
   SetShaderValue(ground_.shader, gridSize_, &grid, SHADER_UNIFORM_FLOAT);
   ground_.maps[MATERIAL_MAP_DIFFUSE].color = theme::kGround;
-  Matrix identity{};
-  identity.m0 = identity.m5 = identity.m10 = identity.m15 = 1;
-  DrawMesh(mesh, ground_, identity);
+  Matrix m{};
+  m.m0 = m.m5 = m.m10 = m.m15 = 1;
+  m.m12 = static_cast<float>(position.x()), m.m13 = static_cast<float>(position.y()),
+  m.m14 = static_cast<float>(position.z());
+  DrawMesh(mesh, ground_, m);
 }
 
 }  // namespace susp

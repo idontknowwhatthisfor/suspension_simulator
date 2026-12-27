@@ -151,7 +151,7 @@ class SweepView {
     const Placement place = placement();
     const std::vector<double> racks(assembly_.suspensions.size(), rack_);
     r.begin(camera_, 6, 22);
-    r.ground(ground_, art_.shadows(poses_, place), 1.0);
+    r.ground(ground_, Vec3::Zero(), art_.shadows(poses_, place), 1.0);
     art_.draw(r, poses_, racks, {}, place, style_);
     r.end();
   }

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <map>
 
 #include "viewer/theme.hpp"
@@ -85,10 +84,9 @@ void addBoulder(MeshBuilder& b, const Boulder& rock, const Terrain& terrain, Col
 
 }  // namespace
 
-TerrainArt::TerrainArt(const Terrain* terrain) {
-  if (!terrain) {
-    ground_.push_back({-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity(),
-                       makeFlatGround(400)});
+TerrainArt::TerrainArt(const Terrain* terrain) : endless_(!terrain) {
+  if (endless_) {
+    ground_.push_back({0, 0, makeFlatGround(400)});
     return;
   }
   const TerrainSpec& spec = terrain->spec();
@@ -214,9 +212,14 @@ TerrainArt::~TerrainArt() {
   for (auto& m : models_) UnloadMesh(m);
 }
 
-void TerrainArt::draw(Renderer& r, double around, double range, const std::vector<GroundShadow>& shadows) const {
+void TerrainArt::draw(Renderer& r, const Vec3& around, double range, const std::vector<GroundShadow>& shadows) const {
+  if (endless_) {
+    // It comes along with the car, and is wide enough for its edges to be out of sight.
+    r.ground(ground_[0].mesh, Vec3(around.x(), around.y(), 0), shadows, 1.0);
+    return;
+  }
   for (const auto& p : ground_) {
-    if (p.xMax >= around - range && p.xMin <= around + range) r.ground(p.mesh, shadows, 1.0);
+    if (p.xMax >= around.x() - range && p.xMin <= around.x() + range) r.ground(p.mesh, Vec3::Zero(), shadows, 1.0);
   }
   for (const auto& m : models_) {
     r.mesh(m, Vec3::Zero(), Mat3::Identity(), Vec3::Ones(), {168, 134, 104, 255});

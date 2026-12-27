@@ -79,8 +79,8 @@ class Renderer {
   void coil(const Vec3& a, const Vec3& b, double radius, Color color);
   void mesh(const Mesh& mesh, const Vec3& position, const Mat3& rotation, const Vec3& scale,
             Color color);
-  // Meshes in world coordinates, drawn with grid lines and soft shadows.
-  void ground(const Mesh& mesh, const std::vector<GroundShadow>& shadows, double gridSize);
+  // Drawn with soft shadows, and grid lines that stay in place wherever the mesh is.
+  void ground(const Mesh& mesh, const Vec3& position, const std::vector<GroundShadow>& shadows, double gridSize);
 
  private:
   Matrix alongY(const Vec3& a, const Vec3& b, double radius) const;
