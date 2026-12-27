@@ -21,7 +21,7 @@ Driver::Driver(const VehicleSpec& vehicle, const ManeuverSpec& maneuver)
   wheelbase_ = front - rear;
 }
 
-// Full torque up to the speed where power runs out.
+// Full torque up to the speed where power runs out, and none at the top speed.
 double Driver::engineTorque(const Simulation& s) const {
   double spin = 0;
   for (const auto& axle : s.assembly().suspensions) {
@@ -29,7 +29,10 @@ double Driver::engineTorque(const Simulation& s) const {
       spin += axle.driveShare * std::abs(s.wheelSpin(w)) / static_cast<double>(axle.wheels.size());
     }
   }
-  return std::min(vehicle_.maxDriveTorque, vehicle_.maxPower / std::max(spin, 1.0));
+  const double torque = std::min(vehicle_.maxDriveTorque, vehicle_.maxPower / std::max(spin, 1.0));
+  // It fades over the last 5%. What counts is how fast the wheels turn, as in a car
+  // whose engine runs out of revs.
+  return torque * std::clamp(20 * (1 - treadSpeed(s) / vehicle_.topSpeed), 0.0, 1.0);
 }
 
 double Driver::treadSpeed(const Simulation& s) const {

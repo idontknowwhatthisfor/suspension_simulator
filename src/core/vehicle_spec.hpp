@@ -2,6 +2,7 @@
 // units. See docs/vehicle-format.md for the file formats themselves.
 #pragma once
 
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -39,6 +40,7 @@ struct VehicleSpec {
   double rackTravel = 0.06;  // m each way at full lock
   double maxDriveTorque = 0;  // N m at the wheels, all together
   double maxPower = 0;        // W
+  double topSpeed = std::numeric_limits<double>::infinity();  // m/s, where the engine stops pulling
   bool centerLocked = false;  // the driven axles turn together
   double maxBrakeTorque = 0;  // N m at the wheels, all together
   // Outline of the body, for drawing and for contact with the ground.

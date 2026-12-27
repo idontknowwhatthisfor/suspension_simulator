@@ -107,6 +107,9 @@ void describeVehicle(const VehicleSpec& spec) {
     std::printf("\n");
   }
   if (spec.centerLocked) std::printf("  drive      the axles are locked together\n");
+  if (std::isfinite(spec.topSpeed)) {
+    std::printf("  top speed  %.0f km/h (%.1f m/s)\n", 3.6 * spec.topSpeed, spec.topSpeed);
+  }
   for (const auto& s : spec.sensors) {
     std::printf("  sensor     %s, %s\n", s.name.c_str(),
                 s.filter > 0 ? ("filtered at " + std::to_string(static_cast<int>(std::lround(s.filter))) + " Hz").c_str()

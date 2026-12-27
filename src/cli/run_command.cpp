@@ -56,8 +56,9 @@ std::optional<Scenario> openScenario(const Args& args, Scenario::Options options
     const auto maneuver = maneuverDoc ? loadManeuver(*maneuverDoc, diag) : std::nullopt;
     if (diag.hasErrors() || !vehicle || !maneuver) return std::nullopt;
     Scenario scenario(*vehicle, *maneuver, terrain, options);
-    std::printf("%s, %s at %.3g m/s %s\n", vehicle->name.c_str(), maneuver->name.c_str(),
-                scenario.options().speed, where.c_str());
+    const double asked = options.speed > 0 ? options.speed : maneuver->speed;
+    std::printf("%s, %s at %.3g m/s%s %s\n", vehicle->name.c_str(), maneuver->name.c_str(),
+                scenario.options().speed, asked > vehicle->topSpeed ? ", its top speed," : "", where.c_str());
     return scenario;
   }
   if (args.flag("maneuver")) throw UsageError("--maneuver needs a vehicle, not a single suspension");

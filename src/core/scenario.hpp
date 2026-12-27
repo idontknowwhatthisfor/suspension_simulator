@@ -44,7 +44,8 @@ class Scenario {
   // A suspension on the test rig. Without a terrain it stands on flat ground.
   Scenario(const SuspensionSpec& suspension, std::shared_ptr<const Terrain> terrain, Options options);
   // A vehicle performing a maneuver, whose speed and duration are replaced by
-  // those in `options` when they are not zero.
+  // those in `options` when they are not zero. It starts no faster than its top
+  // speed.
   Scenario(const VehicleSpec& vehicle, ManeuverSpec maneuver, std::shared_ptr<const Terrain> terrain,
            Options options);
 

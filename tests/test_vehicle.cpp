@@ -145,6 +145,9 @@ TEST_CASE("mistakes in vehicle and maneuver files are explained") {
              ContainsSubstring("'differential' must be open or locked"));
   CHECK_THAT(problems("vehicle", edited(car, "max_power: 85000", "max_power: 85000, center_differential: locked")),
              ContainsSubstring("it joins driven axles, but only one has a 'drive_share'"));
+  CHECK_THAT(problems("vehicle", edited(car, "top_speed: 56.7", "top_speed: 204")),
+             ContainsSubstring("'top_speed' is in m/s, up to 100"));
+  CHECK_THAT(problems("vehicle", edited(car, "top_speed: 56.7", "top_speed: 0")), ContainsSubstring("top_speed"));
   CHECK_THAT(problems("vehicle", edited(car, "clearance: 150", "clearance: 150, style: tank")),
              ContainsSubstring("'style' must be car or buggy"));
   CHECK_THAT(problems("maneuver", "speed: 1\ncrawl: true\nbrake: 0"),
@@ -400,6 +403,76 @@ TEST_CASE("the engine accelerates the car until power runs out") {
   const double power = totalMass(fast.run->simulation()) * fast.settled("accel_x_g") * kGravity * 35;
   CHECK(power < 1.02 * v.maxPower);
   CHECK(power > 0.7 * v.maxPower);
+}
+
+TEST_CASE("every starter car reaches its top speed at full throttle, and no more") {
+  for (const auto& name : templateNames("vehicle")) {
+    INFO(name);
+    const VehicleSpec v = vehicleTemplate(name);
+    REQUIRE(std::isfinite(v.topSpeed));
+    Scenario::Options o;
+    o.speed = 0.9 * v.topSpeed;
+    // As when the up arrow is held, with nobody correcting the steering.
+    const Scenario s(v, maneuver("speed: 1"), nullptr, o);
+    const auto run = s.start();
+    const Simulation& sim = run->simulation();
+    double most = 0;
+    for (int i = 0; i < 16000; ++i) {
+      run->step(DriverInput{1, 0, 0});
+      most = std::max(most, sim.linearVelocity(sim.assembly().chassis).norm());
+    }
+    CHECK(sim.linearVelocity(sim.assembly().chassis).norm() > 0.99 * v.topSpeed);
+    CHECK(most < 1.001 * v.topSpeed);
+  }
+}
+
+TEST_CASE("the top speed limits the wheels too, and a car without one keeps going") {
+  const std::string car = templateText("vehicle", "rock_crawler");
+  const auto ice = ground("size: {length: 400, width: 10}\ndefault_surface: {friction: 0.02}\nlayers: []\n");
+  const std::string floorIt = "speed: 5\nthrottle: 1\nbrake: 0\nsteer: 0\nduration: 6";
+  const auto spinning = [](const Drive& d) { return 0.46 * d.run->simulation().wheelSpin(0); };  // m/s of its tread
+  const Drive limited = drive(vehicle(car), floorIt, ice);
+  CHECK(spinning(limited) == Approx(13.2).epsilon(0.03));
+  CHECK(limited.last("speed_kmh") < 0.6 * 3.6 * 13.2);  // the car itself hardly gains speed
+  const Drive endless = drive(vehicle(edited(car, "  top_speed: 13.2 ", "  # ")), floorIt, ice);
+  CHECK(spinning(endless) > 2 * 13.2);
+}
+
+TEST_CASE("no maneuver is faster than the car") {
+  const VehicleSpec v = vehicleTemplate("rock_crawler");
+  Scenario::Options o;
+  CHECK(Scenario(v, maneuver("speed: 25"), nullptr, o).options().speed == v.topSpeed);
+  CHECK(Scenario(v, maneuver("speed: 5"), nullptr, o).options().speed == 5);
+  o.speed = 40;
+  CHECK(Scenario(v, maneuver("speed: 5"), nullptr, o).options().speed == v.topSpeed);
+  // It then holds that speed by itself.
+  const Drive d = drive(v, "speed: 25\nduration: 4");
+  CHECK(d.settled("speed_kmh") == Approx(3.6 * v.topSpeed).epsilon(0.01));
+}
+
+TEST_CASE("every starter car runs straight on after a nudge of the steering") {
+  for (const auto& name : templateNames("vehicle")) {
+    const VehicleSpec v = vehicleTemplate(name);
+    for (double share : {0.5, 0.9}) {
+      const double speed = share * v.topSpeed;
+      INFO(name << " at " << 3.6 * speed << " km/h");
+      // For a third of a second, enough to corner at about 0.1 g.
+      const double angle = std::min(0.05, (v.axles.front().x - v.axles.back().x) / (speed * speed));
+      char plan[128];
+      std::snprintf(plan, sizeof plan, "speed: %.2f\nsteer: [[0.5, 0], [0.6, %.5f], [0.8, %.5f], [0.9, 0]]\nduration: 7",
+                    speed, 2 * angle, 2 * angle);
+      const Drive d = drive(v, plan);
+      const auto& turning = d.log->find("yaw_rate_degps")->values;
+      const auto most = [&](size_t from, size_t to) {
+        double m = 0;
+        for (size_t i = from; i < to; ++i) m = std::max(m, std::abs(turning[i]));
+        return m;
+      };
+      const double nudged = most(0, 150), later = most(turning.size() - 200, turning.size());
+      CHECK(nudged > 0.2);
+      CHECK(later < 0.3 * nudged);  // it dies away, if slowly near the top speed
+    }
+  }
 }
 
 TEST_CASE("brakes hold a parked car on a hill") {

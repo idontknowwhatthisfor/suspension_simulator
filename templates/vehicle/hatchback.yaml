@@ -17,7 +17,7 @@ axles:
   - {name: rear,  suspension: trailing_arm, x: -2550, brake_share: 0.3}
 
 steering: {rack_travel: 75}
-engine: {max_wheel_torque: 2600, max_power: 85000}
+engine: {max_wheel_torque: 2600, max_power: 85000, top_speed: 56.7}   # 204 km/h, like a VW Golf of the same power
 brakes: {max_wheel_torque: 5200}
 
 body: {size: [4000, 1500, 1480], front_overhang: 800, clearance: 150}

@@ -22,7 +22,11 @@ axles:
   - {name: rear,  suspension: crawler_rear,  x: -2800, drive_share: 1, brake_share: 0.5, differential: locked}
 
 steering: {rack_travel: 112}
-engine: {max_wheel_torque: 18000, max_power: 220000, center_differential: locked}   # in low range
+engine:                     # a V8 in low range
+  max_wheel_torque: 18000
+  max_power: 220000
+  top_speed: 13.2           # 48 km/h, at 6000 rpm in the highest gear
+  center_differential: locked
 brakes: {max_wheel_torque: 12000}
 
 body: {size: [3550, 1000, 1700], front_overhang: 400, clearance: 520, skid_plate: true, style: buggy}

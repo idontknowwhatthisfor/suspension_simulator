@@ -17,7 +17,7 @@ axles:
   - {name: rear,  suspension: pushrod, x: -1600, drive_share: 1, brake_share: 0.45}
 
 steering: {rack_travel: 35}
-engine: {max_wheel_torque: 1100, max_power: 75000}
+engine: {max_wheel_torque: 1100, max_power: 75000, top_speed: 30.6}   # 110 km/h, as student racing cars reach on their tracks
 brakes: {max_wheel_torque: 2600}
 
 body: {size: [2700, 620, 900], front_overhang: 650, clearance: 45}

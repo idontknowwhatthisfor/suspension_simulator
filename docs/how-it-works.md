@@ -89,7 +89,8 @@ tires matter most.
   designs. There is no self-aligning torque, temperature or wear.
 - **Bodies do not flex.** A real frame adds its own shaking to a hard hit.
 - **Drivetrains are simple.** Differentials are open or locked, and there is no gearbox,
-  clutch, ABS or traction control.
-- **There is no air resistance or downforce.**
+  clutch, ABS or traction control. A car's `top_speed` stands in for its gears.
+- **There is no air resistance or downforce**, so cars get to their top speed sooner than
+  real ones.
 - **Only the wheels, the body's eight corners, skids and skid plates** can hit the ground.
   Bare arms, springs and rods pass through it, and nothing but a wheel feels a 3D model.

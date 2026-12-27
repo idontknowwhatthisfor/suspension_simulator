@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -22,7 +23,7 @@ constexpr float kTitle = 64, kHeading = 40, kDriving = 100;  // heights
 struct Advice {
   const char* terrain;
   const char* maneuver;
-  double topSpeed = 100;  // m/s
+  double topSpeed = std::numeric_limits<double>::infinity();  // m/s
 };
 constexpr Advice kAdvice[] = {
     {"flat", "hard_brake"},  // goes straight, as the ground is only 20 m wide
@@ -46,6 +47,13 @@ std::string readable(std::string name) {
   return name;
 }
 
+// What a starter file says. They are part of the program, so nothing is wrong with them.
+template <typename Spec>
+Spec read(const Template& t, std::optional<Spec> (*load)(const YamlDocument&, Diagnostics&)) {
+  Diagnostics diag;
+  return load(YamlDocument::fromText(t.text, "template:" + t.name, diag).value(), diag).value();
+}
+
 // The starter files of one kind, and which of them is picked.
 struct List {
   explicit List(const std::string& kind) {
@@ -67,11 +75,8 @@ struct List {
 class MenuView {
  public:
   explicit MenuView(Window& window) : window_(window) {
-    for (const Template* t : maneuvers_.items) {
-      Diagnostics diag;
-      const auto maneuver = loadManeuver(*YamlDocument::fromText(t->text, t->name, diag), diag);
-      speeds_.push_back(maneuver ? maneuver->speed : 0);
-    }
+    for (const Template* t : vehicles_.items) cars_.push_back(read(*t, loadVehicle));
+    for (const Template* t : maneuvers_.items) plans_.push_back(read(*t, loadManeuver));
     vehicles_.pick("off_roader");
     pickTerrain("off_road");
   }
@@ -92,21 +97,13 @@ class MenuView {
                        });
   }
 
-  // Throws std::runtime_error if there is something wrong with what was picked.
   Scenario scenario() const {
     Diagnostics diag;
-    // These are the program's own files, so reading them cannot fail.
-    const auto open = [&](const List& list) {
-      return *YamlDocument::fromText(list.picked().text, "template:" + list.picked().name, diag);
-    };
-    const auto vehicle = loadVehicle(open(vehicles_), diag);
-    const auto maneuver = loadManeuver(open(maneuvers_), diag);
-    const auto spec = loadTerrain(open(terrains_), diag);
-    const std::shared_ptr<const Terrain> terrain = spec ? Terrain::build(*spec, diag) : nullptr;
-    if (!vehicle || !maneuver || !terrain || diag.hasErrors()) throw std::runtime_error(diag.toString());
+    const std::shared_ptr<const Terrain> terrain = Terrain::build(read(terrains_.picked(), loadTerrain), diag);
+    if (!terrain) throw std::runtime_error(diag.toString());
     Scenario::Options options;
     options.speed = speed();
-    return Scenario(*vehicle, *maneuver, terrain, options);
+    return Scenario(cars_[vehicles_.at], plans_[maneuvers_.at], terrain, options);
   }
 
   // Shows the first line of `message`.
@@ -118,9 +115,10 @@ class MenuView {
     maneuvers_.pick(adviceFor(name).maneuver);
   }
 
-  // Of the picked maneuver, or less where the ground is too rough for that.
+  // Of the picked maneuver, or less if that is too fast for the ground or the car.
   double speed() const {
-    return std::min(speeds_[maneuvers_.at], adviceFor(terrains_.picked().name).topSpeed);
+    return std::min({plans_[maneuvers_.at].speed, adviceFor(terrains_.picked().name).topSpeed,
+                     cars_[vehicles_.at].topSpeed});
   }
 
   void update() {
@@ -197,8 +195,9 @@ class MenuView {
 
   Window& window_;
   List vehicles_{"vehicle"}, terrains_{"terrain"}, maneuvers_{"maneuver"};
-  std::vector<double> speeds_;  // of each maneuver, m/s
-  bool onTerrains_ = false;     // which list the arrow keys move in
+  std::vector<VehicleSpec> cars_;    // in the order of vehicles_
+  std::vector<ManeuverSpec> plans_;  // in the order of maneuvers_
+  bool onTerrains_ = false;          // which list the arrow keys move in
   bool starting_ = false;
   std::string message_;
 };

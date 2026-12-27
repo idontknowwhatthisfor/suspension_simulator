@@ -178,6 +178,10 @@ std::optional<VehicleSpec> loadVehicle(const YamlDocument& doc, Diagnostics& dia
     MapReader e(root.child("engine"), "engine", doc.name, diag);
     v.maxDriveTorque = e.requireNumber("max_wheel_torque", "N m, all driven wheels together", Range::Positive);
     v.maxPower = e.requireNumber("max_power", "W", Range::Positive);
+    v.topSpeed = e.number("top_speed", v.topSpeed, Range::Positive);
+    if (e.has("top_speed") && v.topSpeed > 100) {
+      e.errorAt("top_speed", "'top_speed' is in m/s, up to 100; divide km/h by 3.6");
+    }
     if (drive <= 0) e.error("no axle has a 'drive_share', so the engine drives nothing");
     v.centerLocked = readLocked(e, "center_differential");
     const auto driven = std::count_if(v.axles.begin(), v.axles.end(), [](const AxleSpec& a) { return a.driveShare > 0; });

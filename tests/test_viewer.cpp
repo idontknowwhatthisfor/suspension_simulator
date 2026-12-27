@@ -311,6 +311,7 @@ TEST_CASE("a car and an environment can be picked from the menu, again and again
     CHECK(seen[1].maneuver == "launch");
     CHECK(seen[2].terrain == "flat");
     CHECK(seen[2].maneuver == "hard_brake");
+    CHECK(seen[2].speed == 13.2);  // all that this car can do
     CHECK(seen[3].starts == 1);
     CHECK(seen[3].run.time > 0);
     CHECK(seen[3].run.playing);
@@ -350,6 +351,7 @@ TEST_CASE("every car and environment in the menu can be driven") {
     }
     viewMenu(robot.options(), &now);
     REQUIRE(static_cast<int>(seen.size()) == std::max(cars, grounds));
+    Diagnostics diag;
     for (int i = 0; i < static_cast<int>(seen.size()); ++i) {
       const auto& s = seen[static_cast<size_t>(i)];
       INFO(s.vehicle << " on " << s.terrain << ": " << s.message);
@@ -357,7 +359,8 @@ TEST_CASE("every car and environment in the menu can be driven") {
       CHECK(s.terrain == templateNames("terrain")[static_cast<size_t>(i % grounds)]);
       REQUIRE(suggested.count(s.terrain) == 1);
       CHECK(s.maneuver == suggested.at(s.terrain).first);
-      CHECK(s.speed == suggested.at(s.terrain).second);
+      const double top = loadVehicle(*YamlDocument::fromText(templateText("vehicle", s.vehicle), "t", diag), diag)->topSpeed;
+      CHECK(s.speed == std::min(suggested.at(s.terrain).second, top));
       CHECK(s.starts == i + 1);
       CHECK(s.run.time > 0);
     }

@@ -11,7 +11,8 @@ trail that needs one.
 ```
 
 The arrow keys take over. With the `crawl` maneuver, the up key sets how fast the wheels
-turn, and letting go holds the car, even on a slope.
+turn, and letting go holds the car, even on a slope. With any other maneuver it is a plain
+throttle, and the car runs up to 48 km/h.
 
 ## The suspension
 
@@ -92,6 +93,13 @@ tried stopped the car on the steep climb, with all four wheels spinning.
   across and weigh 41 to 46 kg. Rhyne's formula for radial tires, as given in
   [these slides](https://www.slideshare.net/slideshow/tire-load-capacitypptx/256784430),
   puts their stiffness at 110 N/mm with 8 psi in them.
+- **Top speed:** 220 kW is what a [5.3 litre V8](https://theautoinsiderblog.com/lm7-engine-specs/)
+  gives, which turns at about 6000 rpm at most. In the highest gear of a
+  [common gearbox](https://www.dieselhub.com/trans/th400.html) (1:1), with a
+  [4.3:1 low range](https://genright.com/products/atlas-ii-2-speed-4-3-1-transfer-case.html)
+  and 5.38:1 axles, as in [this buggy](https://ck5.com/forums/threads/muddysubs-jhf-buggy.342326/),
+  tires that turn [526 times in a mile](https://tiresize.com/tires/BFGoodrich/Mud-Terrain-TA-KM3-40X13.50R17.htm)
+  make that 48 km/h. In high range it would be faster, but pull four times less.
 - **Anti-squat:** 70 to 100% [works well for rock crawling](https://crawlpedia.com/4_link_suspension.htm).
 - **Estimated:** the masses (2.1 tonnes in total, 1.4 of them on the springs), the height
   of the centre of mass (755 mm), the dampers, and the tires' grip, 1.2 times that of the

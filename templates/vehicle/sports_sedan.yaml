@@ -30,7 +30,10 @@ axles:
     brake_share: 0.35
 
 steering: {rack_travel: 65}     # mm each way at full lock
-engine: {max_wheel_torque: 3600, max_power: 180000}   # N m and W, at the wheels
-brakes: {max_wheel_torque: 6500}                      # N m, all wheels together
+engine:
+  max_wheel_torque: 3600        # N m, all driven wheels together
+  max_power: 180000             # W
+  top_speed: 69.4               # m/s, 250 km/h like a BMW 330i of the same power
+brakes: {max_wheel_torque: 6500}   # N m, all wheels together
 
 body: {size: [4600, 1500, 1420], front_overhang: 850, clearance: 150}

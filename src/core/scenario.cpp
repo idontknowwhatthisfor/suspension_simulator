@@ -25,6 +25,7 @@ Scenario::Scenario(const VehicleSpec& vehicle, ManeuverSpec maneuver, std::share
     maneuver.speed = options_.speed;
     maneuver.speedPlan.reset();
   }
+  maneuver.speed = std::min(maneuver.speed, vehicle.topSpeed);
   options_.speed = maneuver.speed;
   if (options_.duration <= 0) options_.duration = maneuver.duration;
   maneuver_ = std::move(maneuver);

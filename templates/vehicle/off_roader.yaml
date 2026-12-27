@@ -19,7 +19,7 @@ axles:
   - {name: rear,  suspension: solid_axle,      x: -2800, drive_share: 1, brake_share: 0.4}
 
 steering: {rack_travel: 65}
-engine: {max_wheel_torque: 5500, max_power: 130000}
+engine: {max_wheel_torque: 5500, max_power: 130000, top_speed: 48.6}   # 175 km/h, like a Toyota Land Cruiser of the same power
 brakes: {max_wheel_torque: 6500}
 
 body: {size: [4300, 1480, 1750], front_overhang: 700, clearance: 230}
