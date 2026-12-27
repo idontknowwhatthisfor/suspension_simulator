@@ -149,6 +149,22 @@ bool Ui::button(Rectangle r, const std::string& label, bool selected) {
   return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 
+std::string Ui::fitted(std::string s, float size, float width) const {
+  if (textWidth(s, size) <= width) return s;
+  while (!s.empty() && textWidth(s + "...", size) > width) s.pop_back();
+  return s.substr(0, s.find_last_not_of(" ,.:") + 1) + "...";
+}
+
+bool Ui::option(Rectangle r, const std::string& name, const std::string& detail, bool selected) {
+  const bool over = inside(pointer(), r);
+  overPanel_ |= over;
+  if (selected || over) DrawRectangleRounded(r, 0.25f, 6, selected ? theme::kAccent : theme::kAccentPale);
+  text(name, r.x + 12, r.y + 0.5f * r.height - 17, 16, selected ? theme::kSurface : theme::kInk, Align::Left, true);
+  text(fitted(detail, 13, r.width - 24), r.x + 12, r.y + 0.5f * r.height + 3, 13,
+       selected ? theme::kSurface : theme::kInkSoft);
+  return over && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+}
+
 void Ui::meter(Rectangle r, double value, double origin) const {
   const auto place = [&](double v) { return r.x + r.width * static_cast<float>(std::clamp(v, 0.0, 1.0)); };
   const float a = place(std::min(value, origin)), b = place(std::max(value, origin));

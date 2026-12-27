@@ -25,4 +25,8 @@ struct RunViewState {
 void viewRun(const Scenario& scenario, const WindowOptions& window, double at,
              RunViewState* state = nullptr);
 
+// The same in a window that is already open, with a way back to the menu. False
+// if the user closed the window instead.
+bool viewRun(const Scenario& scenario, Window& window, RunViewState* state = nullptr);
+
 }  // namespace susp

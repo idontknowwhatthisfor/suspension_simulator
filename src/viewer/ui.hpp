@@ -45,12 +45,16 @@ class Ui {
   void text(const std::string& s, float x, float y, float size, Color color,
             Align align = Align::Left, bool bold = false) const;
   float textWidth(const std::string& s, float size, bool bold = false) const;
+  // `s`, cut short with dots if it is wider than `width`.
+  std::string fitted(std::string s, float size, float width) const;
 
   void panel(Rectangle r);  // white card; also blocks the camera beneath it
   // A horizontal slider with a filled part from `origin` to the value. Returns
   // true while the user is dragging it.
   bool slider(int id, Rectangle r, double& value, double min, double max, double origin);
   bool button(Rectangle r, const std::string& label, bool selected);
+  // One line of a list to pick from: a name with a short description below it.
+  bool option(Rectangle r, const std::string& name, const std::string& detail, bool selected);
   // A thin bar filled from `origin` (0 to 1) to `value` (0 to 1).
   void meter(Rectangle r, double value, double origin = 0) const;
 

@@ -13,6 +13,7 @@ constexpr const char* kUsage =
     R"(susp_sim - simulate any suspension geometry over any terrain
 
 Usage:
+  susp_sim                               pick a car and an environment from a menu, and drive in 3D
   susp_sim template                      list the starter files
   susp_sim template <kind> <name>        print one, to save and edit
   susp_sim check <file>...               look for mistakes in files
@@ -41,6 +42,7 @@ Files can also be named by a built-in template, e.g. 'susp_sim check macpherson'
 )";
 
 int dispatch(const std::vector<std::string>& words) {
+  if (words.empty() && susp::runMenu()) return 0;
   if (words.empty() || words[0] == "help" || words[0] == "--help" || words[0] == "-h") {
     std::fputs(kUsage, stdout);
     return 0;

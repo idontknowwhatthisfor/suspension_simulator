@@ -61,6 +61,7 @@ add_library(susp_cli STATIC
   src/cli/args.cpp
   src/cli/check_command.cpp
   src/cli/input.cpp
+  src/cli/menu_command.cpp
   src/cli/run_command.cpp
   src/cli/sweep_command.cpp
   src/cli/table.cpp
@@ -72,6 +73,7 @@ target_precompile_headers(susp_cli REUSE_FROM susp_core)
 if(SUSP_BUILD_VIEWER)
   add_library(susp_viewer STATIC
     src/viewer/body_art.cpp
+    src/viewer/menu_view.cpp
     src/viewer/render.cpp
     src/viewer/run_view.cpp
     src/viewer/suspension_art.cpp

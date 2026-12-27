@@ -7,6 +7,10 @@
 
 namespace susp {
 
+// Opens the menu. False if there is no window to show it in, because of how the
+// program was built or because the machine has no display.
+bool runMenu();
+
 int runTemplateCommand(const std::vector<std::string>& words);
 int runCheckCommand(const std::vector<std::string>& words);
 int runSweepCommand(const std::vector<std::string>& words);

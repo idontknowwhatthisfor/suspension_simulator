@@ -1,6 +1,9 @@
+#include <algorithm>
 #include <filesystem>
+#include <map>
 
 #include "core/vehicle_loader.hpp"
+#include "viewer/menu_view.hpp"
 #include "viewer/run_view.hpp"
 #include "viewer/sweep_view.hpp"
 #include "viewer_robot.hpp"
@@ -233,5 +236,104 @@ TEST_CASE("a car can be driven with the arrow keys") {
     CHECK(seen[4].input.brake < seen[3].input.brake);
     CHECK(seen[5].input.steer < -0.02);
     CHECK_FALSE(seen[6].manual);
+  });
+}
+
+namespace {
+
+// Places in the menu in a window of 1280 by 800; see MenuView::interface.
+float menuRow(int i) { return 223 + 56 * static_cast<float>(i); }
+constexpr float kCars = 300, kGrounds = 900, kStartX = 1171, kStartY = 659;
+
+int placeOf(const std::string& kind, const std::string& name) {
+  const auto names = templateNames(kind);
+  const auto it = std::find(names.begin(), names.end(), name);
+  REQUIRE(it != names.end());
+  return static_cast<int>(it - names.begin());
+}
+
+}  // namespace
+
+TEST_CASE("a car and an environment can be picked from the menu, again and again") {
+  withDisplay([] {
+    MenuViewState now;
+    std::vector<MenuViewState> seen;
+    const auto note = [&] { seen.push_back(now); };
+    // The buttons of the driving view; see RunView::drawHeader and drawControls.
+    const float menuX = 14 + 270 + 10 + 46, menuY = 14 + 25;
+    const float pauseX = 0.5f * (1280 - 350 - 14 - 420) + 46, pauseY = 800 - 88 + 25;
+    Robot robot;
+    robot.wait(2)
+        .click(kCars, menuRow(placeOf("vehicle", "rock_crawler")))
+        .click(kGrounds, menuRow(placeOf("terrain", "rock_trail"))).then(note)              // 0: picked
+        .click(82 + 110 * static_cast<float>(placeOf("maneuver", "launch")), 676).then(note)  // 1: another maneuver
+        .click(kGrounds, menuRow(placeOf("terrain", "flat"))).then(note)                    // 2: brings its own
+        .click(kStartX, kStartY).wait(8).then(note)                                         // 3: driving
+        .click(pauseX, pauseY).then(note)                                                // 4: paused
+        .click(menuX, menuY).click(menuX, menuY).wait(2).then(note)                         // 5: back, by double click
+        .key(KEY_UP).key(KEY_LEFT).key(KEY_DOWN).key(KEY_DOWN).then(note)                   // 6: by keyboard
+        .key(KEY_RIGHT).key(KEY_DOWN).key(KEY_ENTER).wait(8).then(note)                     // 7: driving
+        .key(KEY_ESCAPE).wait(2).key(KEY_UP).then(note);                                    // 8: back in the menu
+    viewMenu(robot.options(), &now);
+
+    REQUIRE(seen.size() == 9);
+    CHECK(seen[0].vehicle == "rock_crawler");
+    CHECK(seen[0].terrain == "rock_trail");
+    CHECK(seen[0].maneuver == "crawl");
+    CHECK(seen[0].speed == 1);
+    CHECK(seen[0].starts == 0);
+    CHECK(seen[1].maneuver == "launch");
+    CHECK(seen[2].terrain == "flat");
+    CHECK(seen[2].maneuver == "hard_brake");
+    CHECK(seen[3].starts == 1);
+    CHECK(seen[3].run.time > 0);
+    CHECK(seen[3].run.playing);
+    CHECK_FALSE(seen[4].run.playing);
+    CHECK(seen[5].starts == 1);
+    CHECK(seen[5].vehicle == "rock_crawler");
+    CHECK(seen[5].maneuver == "hard_brake");
+    CHECK(seen[6].vehicle == "sports_sedan");  // the last one
+    CHECK(seen[6].terrain == "flat");          // the first one
+    CHECK(seen[7].starts == 2);
+    CHECK(seen[7].terrain == "off_road");
+    CHECK(seen[7].speed == 5);
+    CHECK(seen[7].run.time > 0);
+    CHECK(seen[8].starts == 2);
+    CHECK(seen[8].terrain == "flat");
+    CHECK(seen[8].message.empty());
+  });
+}
+
+TEST_CASE("every car and environment in the menu can be driven") {
+  // What the menu suggests: a maneuver, and the speed at the start in m/s.
+  const std::map<std::string, std::pair<std::string, double>> suggested{
+      {"flat", {"hard_brake", 25}},     {"off_road", {"cruise", 5}},    {"rock_trail", {"crawl", 1}},
+      {"rough_road", {"cruise", 15}},   {"skid_pad", {"step_steer", 20}}, {"speed_bumps", {"cruise", 8}},
+      {"washboard", {"cruise", 15}},
+  };
+  withDisplay([&] {
+    MenuViewState now;
+    std::vector<MenuViewState> seen;
+    const int cars = static_cast<int>(templateNames("vehicle").size());
+    const int grounds = static_cast<int>(templateNames("terrain").size());
+    Robot robot;
+    robot.wait(2);
+    for (int i = 0; i < std::max(cars, grounds); ++i) {
+      robot.click(kCars, menuRow(i % cars)).click(kGrounds, menuRow(i % grounds))
+          .key(KEY_ENTER).wait(3).then([&] { seen.push_back(now); }).key(KEY_ESCAPE).wait(2);
+    }
+    viewMenu(robot.options(), &now);
+    REQUIRE(static_cast<int>(seen.size()) == std::max(cars, grounds));
+    for (int i = 0; i < static_cast<int>(seen.size()); ++i) {
+      const auto& s = seen[static_cast<size_t>(i)];
+      INFO(s.vehicle << " on " << s.terrain << ": " << s.message);
+      CHECK(s.vehicle == templateNames("vehicle")[static_cast<size_t>(i % cars)]);
+      CHECK(s.terrain == templateNames("terrain")[static_cast<size_t>(i % grounds)]);
+      REQUIRE(suggested.count(s.terrain) == 1);
+      CHECK(s.maneuver == suggested.at(s.terrain).first);
+      CHECK(s.speed == suggested.at(s.terrain).second);
+      CHECK(s.starts == i + 1);
+      CHECK(s.run.time > 0);
+    }
   });
 }

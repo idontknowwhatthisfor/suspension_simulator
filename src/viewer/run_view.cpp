@@ -48,26 +48,24 @@ double leastSpan(const std::string& unit) {
 
 class RunView {
  public:
-  RunView(const Scenario& scenario, const WindowOptions& window, double at)
-      : scenario_(scenario),
-        window_("susp_sim - " + scenario.name(), window),
-        terrainArt_(scenario.terrain()),
-        screenshotAt_(at) {
+  // `menu` adds a way back to the menu.
+  RunView(const Scenario& scenario, Window& window, double at, bool menu)
+      : scenario_(scenario), window_(window), terrainArt_(scenario.terrain()), menu_(menu), screenshotAt_(at) {
     if (scenario.vehicle()) body_ = std::make_unique<BodyArt>(*scenario.vehicle());
     restart();
     resetView();
   }
 
-  void run(RunViewState* state) {
-    window_.run([this](double dt) { update(dt); }, [this](Renderer& r) { scene(r); },
-                [this, state](Ui& ui) {
-                  interface(ui);
-                  if (state) {
-                    *state = {simulation_->state().time, kRates[rate_], playing_, finished_, style_,
-                              manual_.has_value(), showCharts_ ? chartSet_ : -1,
-                              run_->driver() ? run_->driver()->input() : DriverInput{}};
-                  }
-                });
+  bool run(RunViewState* state) {
+    return window_.run([this](double dt) { update(dt); }, [this](Renderer& r) { scene(r); },
+                       [this, state](Ui& ui) {
+                         interface(ui);
+                         if (state) {
+                           *state = {simulation_->state().time, kRates[rate_], playing_, finished_, style_,
+                                     manual_.has_value(), showCharts_ ? chartSet_ : -1,
+                                     run_->driver() ? run_->driver()->input() : DriverInput{}};
+                         }
+                       });
   }
 
  private:
@@ -163,6 +161,7 @@ class RunView {
     if (!window_.interactive()) {
       simulate(screenshotAt_);
     } else {
+      if (menu_ && IsKeyPressed(KEY_ESCAPE)) window_.stop();
       if (IsKeyPressed(KEY_SPACE)) playing_ = !playing_;
       if (IsKeyPressed(KEY_R)) restart();
       if (IsKeyPressed(KEY_V)) resetView();
@@ -286,7 +285,8 @@ class RunView {
     if (showCharts_) drawCharts(ui);
     const std::string help = std::string("Drag to turn  \u00B7  scroll to zoom  \u00B7  Space pauses  \u00B7  "
                                          ", and . change speed  \u00B7  C camera  \u00B7  W wheels  \u00B7  F forces  \u00B7  G charts") +
-                             (body_ ? "  \u00B7  B body  \u00B7  arrow keys drive" : "");
+                             (body_ ? "  \u00B7  B body  \u00B7  arrow keys drive" : "") +
+                             (menu_ ? "  \u00B7  Esc menu" : "");
     ui.text(help, kMargin + 2, window_.height() - 26, 13, theme::kInkSoft);
     if (!message_.empty()) {
       const float w = ui.textWidth(message_, 16) + 60;
@@ -316,6 +316,12 @@ class RunView {
     figure(14, formatNumber(simulation_->state().time, 1) + " s", "time");
     figure(94, formatNumber(3.6 * speed, 0) + " km/h", "speed");
     figure(188, formatNumber(focus().x() - (t ? t->spec().startX : 0), 0) + " m", "distance");
+    if (menu_) {
+      // Up here, a double click cannot also hit something in the menu.
+      const Rectangle back{r.x + r.width + 10, r.y, 92, 50};
+      ui.panel(back);
+      if (ui.button({back.x + 10, back.y + 10, 72, 30}, "Menu", false)) window_.stop();
+    }
   }
 
   void drawPedals(Ui& ui) {
@@ -439,7 +445,7 @@ class RunView {
   }
 
   const Scenario& scenario_;
-  Window window_;  // before anything that lives on the graphics card
+  Window& window_;
   TerrainArt terrainArt_;
   std::unique_ptr<Run> run_;
   const Simulation* simulation_ = nullptr;  // the one in run_
@@ -453,6 +459,7 @@ class RunView {
   double tilt_ = 0, lift_ = 0;     // rad the camera looks down, and more so to see over a hill
   int viewpoint_ = 0;
 
+  bool menu_ = false;
   double screenshotAt_ = 0, behind_ = 0;
   int rate_ = 4;
   bool playing_ = true, finished_ = false, arrows_ = true, showBody_ = true, showCharts_ = true, pointerTaken_ = false;
@@ -465,7 +472,12 @@ class RunView {
 }  // namespace
 
 void viewRun(const Scenario& scenario, const WindowOptions& window, double at, RunViewState* state) {
-  RunView(scenario, window, at).run(state);
+  Window opened("susp_sim - " + scenario.name(), window);
+  RunView(scenario, opened, at, false).run(state);
+}
+
+bool viewRun(const Scenario& scenario, Window& window, RunViewState* state) {
+  return RunView(scenario, window, 0, true).run(state);
 }
 
 }  // namespace susp

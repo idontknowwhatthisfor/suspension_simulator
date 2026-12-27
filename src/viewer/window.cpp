@@ -14,7 +14,7 @@ Window::Window(const std::string& title, const WindowOptions& options) : options
   flags |= interactive() && options.visible ? FLAG_VSYNC_HINT : FLAG_WINDOW_HIDDEN;
   SetConfigFlags(flags);
   InitWindow(options.width, options.height, title.c_str());
-  if (!IsWindowReady()) throw std::runtime_error("cannot open a window for the 3D view");
+  if (!IsWindowReady()) throw NoWindow("cannot open a window for the 3D view");
   SetWindowMinSize(900, 600);
   renderer_ = std::make_unique<Renderer>();
   ui_ = std::make_unique<Ui>(interactive());
@@ -33,12 +33,14 @@ float Window::height() const {
   return static_cast<float>(interactive() ? GetScreenHeight() : options_.height);
 }
 
-void Window::run(const std::function<void(double)>& update,
+bool Window::run(const std::function<void(double)>& update,
                  const std::function<void(Renderer&)>& scene,
                  const std::function<void(Ui&)>& interface) {
   if (interactive()) {
-    for (int frame = 0; !WindowShouldClose(); ++frame) {
-      if (options_.beforeFrame && !options_.beforeFrame(frame)) break;
+    stopped_ = false;
+    while (!stopped_) {
+      if (WindowShouldClose()) return false;
+      if (options_.beforeFrame && !options_.beforeFrame(frame_++)) return false;
       update(std::min(0.1, static_cast<double>(GetFrameTime())));
       BeginDrawing();
       ClearBackground(theme::kSky);
@@ -47,7 +49,7 @@ void Window::run(const std::function<void(double)>& update,
       interface(*ui_);
       EndDrawing();
     }
-    return;
+    return true;
   }
 
   // Draw at twice the size and shrink it, which smooths every edge.
@@ -74,6 +76,7 @@ void Window::run(const std::function<void(double)>& update,
   UnloadImage(image);
   UnloadRenderTexture(target);
   if (!saved) throw std::runtime_error("cannot write to '" + *options_.screenshot + "'");
+  return false;
 }
 
 }  // namespace susp

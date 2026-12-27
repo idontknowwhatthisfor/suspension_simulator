@@ -30,7 +30,16 @@ and tested on macOS with Apple Clang.
 
 ## Use
 
-Drive one of the starter cars. The arrow keys let you take over:
+Start it without arguments to pick one of the starter cars and an environment from a
+menu:
+
+```bash
+./build/susp_sim
+```
+
+While it drives, the arrow keys let you take over, and Escape goes back to the menu.
+
+The command line can do the same, with your own files too:
 
 ```bash
 ./build/susp_sim run off_roader off_road --speed 5 --view
