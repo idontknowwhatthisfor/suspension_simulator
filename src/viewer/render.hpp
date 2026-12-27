@@ -67,8 +67,10 @@ class Renderer {
   Renderer(const Renderer&) = delete;
   Renderer& operator=(const Renderer&) = delete;
 
-  // Everything between begin() and end() is seen through `camera`.
-  void begin(const OrbitCamera& camera, double fogStart, double fogEnd);
+  // Everything between begin() and end() is seen through `camera`. `travel` is how
+  // far the ground moves past in a 60th of a second, m. Lines on it that pass too
+  // quickly for the eye to follow blur away.
+  void begin(const OrbitCamera& camera, double fogStart, double fogEnd, const Vec3& travel = Vec3::Zero());
   void end();
 
   void rod(const Vec3& a, const Vec3& b, double radius, Color color);
@@ -89,7 +91,7 @@ class Renderer {
   Material solid_{}, ground_{};
   Mesh cylinder_{}, sphere_{}, helix_{}, cone_{}, box_{};
   int solidEye_, solidFog_, groundEye_, groundFog_;
-  int shadowCount_, shadowPlace_, shadowShape_, gridSize_;
+  int shadowCount_, shadowPlace_, shadowShape_, gridSize_, travel_;
 };
 
 // A flat square of ground, `size` metres across, centred on the origin.

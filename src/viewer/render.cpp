@@ -71,19 +71,25 @@ uniform int shadowCount;
 uniform vec4 shadowPlace[8];   // x, y, cos yaw, sin yaw
 uniform vec4 shadowShape[8];   // half length, half width, softness, strength
 uniform float gridSize;
-float gridLine(vec2 p, float size) {
+uniform vec2 travel;
+// How much of the lines across each direction is lost to the speed, 0 to 1.
+vec2 blurred(float size) { return smoothstep(vec2(0.15), vec2(0.45), travel / size); }
+float gridLine(vec2 p, float size, vec2 strength) {
   vec2 cell = p / size;
   vec2 width = fwidth(cell);
   vec2 d = abs(fract(cell - 0.5) - 0.5) / max(width, vec2(1e-6));
   // Fade out where lines would be closer than a few pixels.
   float fade = 1.0 - smoothstep(0.12, 0.35, max(width.x, width.y));
-  return (1.0 - min(min(d.x, d.y), 1.0)) * fade;
+  vec2 line = (1.0 - min(d, 1.0)) * strength;
+  return max(line.x, line.y) * fade;
 }
 void main() {
   vec3 color = colDiffuse.rgb * tint.rgb;
   if (gridSize > 0.0) {
-    color *= 1.0 - 0.10 * gridLine(worldPosition.xy, gridSize);
-    color *= 1.0 - 0.05 * gridLine(worldPosition.xy, gridSize * 0.25);
+    color *= 1.0 - 0.10 * gridLine(worldPosition.xy, gridSize, 1.0 - blurred(gridSize));
+    color *= 1.0 - 0.05 * gridLine(worldPosition.xy, gridSize * 0.25, 1.0 - blurred(gridSize * 0.25));
+    // At speed, every tenth line shows how fast the ground goes by.
+    color *= 1.0 - 0.20 * gridLine(worldPosition.xy, gridSize * 10.0, blurred(gridSize));
   }
   float light = 1.0;
   for (int i = 0; i < shadowCount; ++i) {
@@ -334,6 +340,7 @@ Renderer::Renderer()
   shadowPlace_ = GetShaderLocation(ground_.shader, "shadowPlace");
   shadowShape_ = GetShaderLocation(ground_.shader, "shadowShape");
   gridSize_ = GetShaderLocation(ground_.shader, "gridSize");
+  travel_ = GetShaderLocation(ground_.shader, "travel");
 }
 
 Renderer::~Renderer() {
@@ -346,13 +353,15 @@ Renderer::~Renderer() {
   UnloadMaterial(ground_);
 }
 
-void Renderer::begin(const OrbitCamera& camera, double fogStart, double fogEnd) {
+void Renderer::begin(const OrbitCamera& camera, double fogStart, double fogEnd, const Vec3& travel) {
   const Vector3 eye = toRay(camera.eye());
   const float fog[2] = {static_cast<float>(fogStart), static_cast<float>(fogEnd)};
   SetShaderValue(solid_.shader, solidEye_, &eye, SHADER_UNIFORM_VEC3);
   SetShaderValue(solid_.shader, solidFog_, fog, SHADER_UNIFORM_VEC2);
   SetShaderValue(ground_.shader, groundEye_, &eye, SHADER_UNIFORM_VEC3);
   SetShaderValue(ground_.shader, groundFog_, fog, SHADER_UNIFORM_VEC2);
+  const float past[2] = {static_cast<float>(std::abs(travel.x())), static_cast<float>(std::abs(travel.y()))};
+  SetShaderValue(ground_.shader, travel_, past, SHADER_UNIFORM_VEC2);
   rlSetClipPlanes(0.05, 1000.0);
   BeginMode3D(camera.camera());
   rlDisableBackfaceCulling();

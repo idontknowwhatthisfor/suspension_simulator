@@ -230,7 +230,8 @@ class RunView {
     for (size_t i = 0; i < simulation_->assembly().suspensions.size(); ++i) {
       racks.push_back(simulation_->rack(static_cast<int>(i)));
     }
-    r.begin(camera_, 25, 90);
+    const bool moving = window_.interactive() && playing_ && !finished_;
+    r.begin(camera_, 25, 90, (moving ? kRates[rate_] / 60 : 0) * simulation_->linearVelocity(simulation_->assembly().chassis));
     std::vector<GroundShadow> shadows = art_->shadows(state.poses, {});
     if (body_) shadows.push_back(body_->shadow(chassis()));
     terrainArt_.draw(r, camera_.target, 95, shadows);

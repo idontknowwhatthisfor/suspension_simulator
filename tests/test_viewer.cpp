@@ -200,6 +200,36 @@ TEST_CASE("without a terrain the ground goes on for as long as the car drives") 
   });
 }
 
+TEST_CASE("lines on the ground that pass too quickly blur away") {
+  withDisplay([] {
+    Diagnostics diag;
+    const auto car = loadVehicle(*YamlDocument::fromText(templateText("vehicle", "sports_sedan"), "t", diag), diag);
+    const auto plan = loadManeuver(*YamlDocument::fromText("speed: 60", "t", diag), diag);
+    REQUIRE(car);
+    REQUIRE(plan);
+    // From above, how often the brightness of the ground changes along the road. This is to
+    // the right of the car, clear of it and of the panels.
+    std::vector<int> changes;
+    const auto look = [&] {
+      Image image = LoadImageFromScreen();
+      const int x = image.width * 9 / 16;
+      int n = 0;
+      for (int y = image.height / 8 + 1; y < image.height * 7 / 8; ++y) {
+        n += std::abs(GetImageColor(image, x, y).r - GetImageColor(image, x, y - 1).r) > 2;
+      }
+      changes.push_back(n);
+      UnloadImage(image);
+    };
+    // At 60 m/s, then with the picture held still.
+    const auto fromAbove = Robot().key(KEY_C).key(KEY_C).key(KEY_C).wait(2);
+    viewRun(Scenario(*car, *plan, nullptr, {}),
+            Robot(fromAbove).then(look).key(KEY_SPACE).wait(2).then(look).options(), 0);
+    REQUIRE(changes.size() == 2);
+    CHECK(changes[1] > 20);
+    CHECK(changes[0] < changes[1] / 4);
+  });
+}
+
 TEST_CASE("a buggy on a steep slope is in full view, with its rocks") {
   withDisplay([] {
     Diagnostics diag;
