@@ -13,7 +13,9 @@ chassis:
   inertia: [620, 2300, 2500]
 
 axles:
-  - {name: front, suspension: double_wishbone, x: 0,     steered: true, drive_share: 1, brake_share: 0.6}
+  # The front suspension file has road tires. They would grip better than the rear ones,
+  # and the car would swerve at speed.
+  - {name: front, suspension: double_wishbone, x: 0,     steered: true, drive_share: 1, brake_share: 0.6, tire: all_terrain}
   - {name: rear,  suspension: solid_axle,      x: -2800, drive_share: 1, brake_share: 0.4}
 
 steering: {rack_travel: 65}

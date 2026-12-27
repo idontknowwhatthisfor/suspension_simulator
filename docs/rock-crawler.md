@@ -47,10 +47,10 @@ Measured with the `crawl` maneuver at 1 m/s, on bare rock:
 | | `rock_crawler` | `off_roader` |
 |---|---|---|
 | Highest ledge | 0.70 m | 0.35 m |
-| Steepest climb | 47° | 30° |
-| Steepest side slope | 43° | 25° |
-| How far one front wheel can rise before another lifts | 1.20 m | 0.52 m |
-| The same as a ramp travel index | 1250 | 540 |
+| Steepest climb | 47° | 27° |
+| Steepest side slope | 43° | 23° |
+| How far one front wheel can rise before another lifts | 1.20 m | 0.53 m |
+| The same as a ramp travel index | 1250 | 550 |
 
 The crawler's climb ends where the grip of its tires does, and a higher ledge catches
 its belly. Most ordinary off-road cars have a ramp travel index of 400 to 550, and
