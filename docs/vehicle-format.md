@@ -51,7 +51,8 @@ The program works out by itself which way each rack must move to turn left.
 
 The top speed counts at the wheels, so they cannot race when they lose their grip
 either. The engine's pull fades over the last 5% before it. The starter cars are as fast
-as real ones of the same kind:
+as real ones of the same kind, and reach that speed on the `highway` terrain with the
+`flat_out` maneuver:
 
 | Car | Top speed | Taken from |
 |---|---|---|

@@ -27,6 +27,7 @@ struct Advice {
 };
 constexpr Advice kAdvice[] = {
     {"flat", "hard_brake"},  // goes straight, as the ground is only 20 m wide
+    {"highway", "flat_out"},
     {"off_road", "cruise", 5},
     {"rock_trail", "crawl", 1},
     {"skid_pad", "step_steer"},

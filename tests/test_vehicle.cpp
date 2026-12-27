@@ -426,6 +426,35 @@ TEST_CASE("every starter car reaches its top speed at full throttle, and no more
   }
 }
 
+namespace {
+
+// As the menu suggests: flat out on the highway, from a standstill.
+void reachTopSpeed(const std::string& name) {
+  INFO(name);
+  const VehicleSpec v = vehicleTemplate(name);
+  const Scenario s(v, maneuver(templateText("maneuver", "flat_out")), ground(templateText("terrain", "highway")), {});
+  const auto run = s.start();
+  const Simulation& sim = run->simulation();
+  const auto speed = [&] { return sim.linearVelocity(sim.assembly().chassis).norm(); };
+  double aside = 0;
+  while (!s.finished(sim) && speed() < 0.99 * v.topSpeed) {
+    run->step();
+    aside = std::max(aside, std::abs(sim.state().poses[0].p.y()));
+  }
+  CHECK(speed() >= 0.99 * v.topSpeed);
+  CHECK(sim.state().poses[0].p.x() < 2000);  // with a third of the road still ahead
+  CHECK(aside < 0.5);
+}
+
+}  // namespace
+
+// Separate cases, so they can run at the same time.
+TEST_CASE("the highway lets the hatchback reach its top speed") { reachTopSpeed("hatchback"); }
+TEST_CASE("the highway lets the sports sedan reach its top speed") { reachTopSpeed("sports_sedan"); }
+TEST_CASE("the highway lets the other cars reach their top speed") {
+  for (const char* name : {"formula", "off_roader", "rock_crawler"}) reachTopSpeed(name);
+}
+
 TEST_CASE("the top speed limits the wheels too, and a car without one keeps going") {
   const std::string car = templateText("vehicle", "rock_crawler");
   const auto ice = ground("size: {length: 400, width: 10}\ndefault_surface: {friction: 0.02}\nlayers: []\n");

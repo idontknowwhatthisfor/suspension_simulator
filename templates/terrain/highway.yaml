@@ -1,0 +1,16 @@
+# Three kilometres of good, straight road: enough for every car to reach its top speed.
+#
+# Axes: x forward, y left, z up. All lengths in metres.
+# See the rough_road template for the features you can add.
+#
+# Drive it with the flat_out maneuver:
+#   susp_sim run sports_sedan highway --maneuver flat_out --view
+
+version: 1
+kind: terrain
+name: highway
+size: {length: 3000, width: 12}
+default_surface: {friction: 0.9}
+
+layers:
+  - {type: iso8608, class: A, seed: 1}

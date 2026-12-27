@@ -1,0 +1,10 @@
+# Full throttle until the road ends, to see how fast the car gets. Needs a long one such as highway.
+# See the cruise template for the settings.
+
+version: 1
+kind: maneuver
+name: flat_out
+speed: 0
+duration: 120
+throttle: [[0, 0.3], [4, 1]]    # eased in, so that the wheels keep their grip
+brake: 0

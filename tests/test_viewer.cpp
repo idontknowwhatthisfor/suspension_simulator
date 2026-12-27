@@ -298,8 +298,13 @@ TEST_CASE("a car can be driven with the arrow keys") {
 namespace {
 
 // Places in the menu in a window of 1280 by 800; see MenuView::interface.
-float menuRow(int i) { return 223 + 56 * static_cast<float>(i); }
-constexpr float kCars = 300, kGrounds = 900, kStartX = 1171, kStartY = 659;
+constexpr float kCars = 300, kGrounds = 900, kStartX = 1171;
+float listsHeight() {
+  return 48 + 56 * static_cast<float>(std::max(templateNames("vehicle").size(), templateNames("terrain").size()));
+}
+float listsTop() { return 0.5f * (800 - 64 - listsHeight() - 14 - 100) + 64; }
+float menuRow(int i) { return listsTop() + 68 + 56 * static_cast<float>(i); }
+float drivingTop() { return listsTop() + listsHeight() + 14; }
 
 int placeOf(const std::string& kind, const std::string& name) {
   const auto names = templateNames(kind);
@@ -322,9 +327,9 @@ TEST_CASE("a car and an environment can be picked from the menu, again and again
     robot.wait(2)
         .click(kCars, menuRow(placeOf("vehicle", "rock_crawler")))
         .click(kGrounds, menuRow(placeOf("terrain", "rock_trail"))).then(note)              // 0: picked
-        .click(82 + 110 * static_cast<float>(placeOf("maneuver", "launch")), 676).then(note)  // 1: another maneuver
+        .click(82 + 110 * static_cast<float>(placeOf("maneuver", "launch")), drivingTop() + 67).then(note)  // 1: another maneuver
         .click(kGrounds, menuRow(placeOf("terrain", "flat"))).then(note)                    // 2: brings its own
-        .click(kStartX, kStartY).wait(8).then(note)                                         // 3: driving
+        .click(kStartX, drivingTop() + 50).wait(8).then(note)                                         // 3: driving
         .click(pauseX, pauseY).then(note)                                                // 4: paused
         .click(menuX, menuY).click(menuX, menuY).wait(2).then(note)                         // 5: back, by double click
         .key(KEY_UP).key(KEY_LEFT).key(KEY_DOWN).key(KEY_DOWN).then(note)                   // 6: by keyboard
@@ -352,8 +357,8 @@ TEST_CASE("a car and an environment can be picked from the menu, again and again
     CHECK(seen[6].vehicle == "sports_sedan");  // the last one
     CHECK(seen[6].terrain == "flat");          // the first one
     CHECK(seen[7].starts == 2);
-    CHECK(seen[7].terrain == "off_road");
-    CHECK(seen[7].speed == 5);
+    CHECK(seen[7].terrain == "highway");
+    CHECK(seen[7].maneuver == "flat_out");
     CHECK(seen[7].run.time > 0);
     CHECK(seen[8].starts == 2);
     CHECK(seen[8].terrain == "flat");
@@ -364,9 +369,9 @@ TEST_CASE("a car and an environment can be picked from the menu, again and again
 TEST_CASE("every car and environment in the menu can be driven") {
   // What the menu suggests: a maneuver, and the speed at the start in m/s.
   const std::map<std::string, std::pair<std::string, double>> suggested{
-      {"flat", {"hard_brake", 25}},     {"off_road", {"cruise", 5}},    {"rock_trail", {"crawl", 1}},
-      {"rough_road", {"cruise", 15}},   {"skid_pad", {"step_steer", 20}}, {"speed_bumps", {"cruise", 8}},
-      {"washboard", {"cruise", 15}},
+      {"flat", {"hard_brake", 25}},   {"highway", {"flat_out", 0}},     {"off_road", {"cruise", 5}},
+      {"rock_trail", {"crawl", 1}},   {"rough_road", {"cruise", 15}},   {"skid_pad", {"step_steer", 20}},
+      {"speed_bumps", {"cruise", 8}}, {"washboard", {"cruise", 15}},
   };
   withDisplay([&] {
     MenuViewState now;
